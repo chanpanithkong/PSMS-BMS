@@ -3,3 +3,5 @@
 **/__pycache__/
 **/node_modules/
 **/.next/
+.user_credentials
+.user_credentials.*
