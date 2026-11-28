@@ -17,6 +17,7 @@ from app.core.errors import ApiError, not_found
 from app.core.money import DecimalStr, ZERO
 from app.models.config import LoanProduct
 from app.models.contracts import ItemRelease, PawnContract, Payment, Refund
+from app.services import amendments as amend_svc
 from app.services import contracts as svc
 from app.services import payments as pay_svc
 from app.services import products as product_svc
@@ -231,6 +232,28 @@ def contract_ledger(contract_id: uuid.UUID, actor: Actor = Depends(require("cont
 @router.get("/contracts/{contract_id}/timeline", tags=["Contracts"])
 def contract_timeline(contract_id: uuid.UUID, actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db, scope="function")):
     return svc.timeline(db, actor, contract_id)
+
+
+class AmendmentIn(Strict):
+    type: str = Field(pattern="^(RATE_CHANGE|GRACE_CHANGE|ITEM_CORRECTION)$")
+    changes: dict
+    effective_from: date
+    reason: str = Field(min_length=3, max_length=1000)
+
+
+@router.post("/contracts/{contract_id}/amendments", status_code=201, tags=["Contracts"])
+def request_amendment(contract_id: uuid.UUID, body: AmendmentIn, actor: Actor = Depends(require("contract.amend.request")),
+                      db: Session = Depends(get_db, scope="function")):
+    """FR-CTR-011: creates a CONTRACT_AMENDMENT approval request; nothing changes until it is approved."""
+    am, req = amend_svc.request(db, actor, contract_id, body.type, body.changes, body.effective_from, body.reason)
+    return {"amendment_id": str(am.id), "approval_request_id": str(req.id), "request_number": req.request_number,
+            "status": req.status}
+
+
+@router.get("/contracts/{contract_id}/amendments", tags=["Contracts"])
+def list_amendments(contract_id: uuid.UUID, actor: Actor = Depends(require("contract.view")),
+                    db: Session = Depends(get_db, scope="function")):
+    return amend_svc.history(db, actor, contract_id)
 
 
 class WaiverIn(Strict):

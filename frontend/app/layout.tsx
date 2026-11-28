@@ -9,7 +9,7 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "sw
 export const metadata: Metadata = { title: { default: "PSMS — Pawn Shop Management", template: "%s · PSMS" }, description: "Pawn Shop Management System" };
 
 // Applies the saved theme/accent before first paint to avoid a flash.
-const themeScript = `try{var t=localStorage.getItem("psms.theme");if(t)document.documentElement.dataset.theme=t;var a=localStorage.getItem("psms.accent");if(a)document.documentElement.dataset.accent=a;var d=localStorage.getItem("psms.density");if(d)document.documentElement.dataset.density=d}catch(e){}`;
+const themeScript = `try{var t=localStorage.getItem("psms.theme");if(t)document.documentElement.dataset.theme=t;var a=localStorage.getItem("psms.accent");if(a)document.documentElement.dataset.accent=a;var x=localStorage.getItem("psms.text");if(x&&x!=="md")document.documentElement.dataset.text=x}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

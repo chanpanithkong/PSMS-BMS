@@ -194,6 +194,15 @@ def serialize(db: Session, p: Payment) -> dict:
 # ------------------------------------------------------------------------------------------------ reversals
 
 
+def _guard_amendment(db: Session, p: Payment) -> None:
+    """A term amendment settled interest from this payment's date; reversing it would re-accrue that period twice
+    and at the amended rate (FR-CALC-012)."""
+    from app.services import amendments
+    if amendments.applied_after(db, p.contract_id, p.created_at) is not None:
+        raise invalid_state("A contract amendment was applied after this payment, so it cannot be reversed. "
+                            "Record an approved adjustment instead (FR-PAY-010).")
+
+
 def request_reversal(db: Session, actor: Actor, payment_id: uuid.UUID, reason: str, incident_note: str | None):
     p = db.execute(select(Payment).where(Payment.id == payment_id).with_for_update()).scalar_one_or_none()
     if p is None or p.branch_id not in actor.branch_ids:
@@ -207,6 +216,7 @@ def request_reversal(db: Session, actor: Actor, payment_id: uuid.UUID, reason: s
     c = db.get(PawnContract, p.contract_id)
     if c.status in ("FORFEITED", "CANCELLED"):
         raise invalid_state(f"Contract is {c.status}")
+    _guard_amendment(db, p)
     released = c.status == "REDEEMED"
     if released and not (incident_note and incident_note.strip()):
         raise rule("BR-REV-002", "Reversal after item release requires an incident note and OWNER approval")
@@ -223,6 +233,7 @@ def _exec_reversal(db: Session, actor: Actor, req: ApprovalRequest) -> dict:
     c = db.execute(select(PawnContract).where(PawnContract.id == p.contract_id).with_for_update()).scalar_one()
     if p.status != "POSTED":
         raise invalid_state("Payment already reversed")
+    _guard_amendment(db, p)
     later = db.execute(select(Payment.id).where(Payment.contract_id == c.id, Payment.status == "POSTED",
                                                 Payment.created_at > p.created_at)).first()
     if later:

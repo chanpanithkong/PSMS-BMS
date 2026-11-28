@@ -171,6 +171,10 @@ CATALOGUE: dict[str, SettingDef] = {d.key: d for d in [
     SettingDef("calc.capitalisation_permitted", "POLICY", "Capitalisation of unpaid interest (M5) permitted",
                "Allows the M5 renewal option on products that enable it.", _bool, False,
                "SRS BR-INT-004: disabled unless legally permitted and approved", "BR-INT-004", "Business Owner, Legal Adviser"),
+    SettingDef("contract.amendment_cost_increase_permitted", "POLICY", "Amendments may increase the customer's cost",
+               "When off, contract amendments that raise the payoff (for example a higher rate or shorter grace) are "
+               "refused.", _bool, False, "SRS FR-CTR-011 AC1: blocked unless explicitly permitted by policy",
+               "FR-CTR-011", "Business Owner, Legal Adviser"),
     SettingDef("currency.enabled", "POLICY", "Operating currencies", "Currencies products and drawers may use.",
                _subset(tuple(ISO_MINOR_UNITS), 1), None, None, "OQ-06", "Accountant",
                "No product or cash drawer can be created."),

@@ -6,7 +6,7 @@ one role per user, one item per contract, fixed annual interest, unversioned pro
 ## Verified
 | Check | Result |
 |---|---|
-| Backend tests (pytest, PostgreSQL 16) | **71 passed** — engine E1–E18, auth/RBAC/approvals, 16 end-to-end API workflows |
+| Backend tests (pytest, PostgreSQL 16) | **77 passed** — engine E1–E18, auth/RBAC/approvals, 16 end-to-end API workflows, 6 contract-amendment tests |
 | Playwright E2E against the Docker stack | **4 passed** — workflows 1, 2, 4, 5 through the real UI |
 | Frontend | `tsc` strict clean, ESLint 0 errors, `next build` 56 routes |
 | Docker Compose | db, backend, worker, frontend all healthy on Docker Desktop (Windows) |
@@ -19,7 +19,7 @@ one role per user, one item per contract, fixed annual interest, unversioned pro
 |---|---|
 | 1 Foundation (Docker, FastAPI, Alembic, auth, RBAC, audit, approvals, shell, dashboard) | Done (MFA not implemented) |
 | 2 Customers & items (encrypted IDs, duplicates, documents, categories, appraisal, photos, locations, custody) | Done |
-| 3 Contracts & engine (products with versioning/approval, settings with approval, M1–M4/M5, disbursement, contract/ticket PDFs) | Done (contract amendments not implemented) |
+| 3 Contracts & engine (products with versioning/approval, settings with approval, M1–M4/M5, disbursement, contract/ticket PDFs) | Done |
 | 4 Financial operations (repayments, allocation, idempotency, reversals with recalculation, refunds, waivers, renewals, redemption, release with SoD, exception release) | Done |
 | 5 Custody & collections (maturing/overdue, daily evaluation job, contacts, notices, arrangements, incidents, stock counts) | Done |
 | 6 Forfeiture & disposal (eligibility evidence, legal reference, owner approval, cancellation by payment, disposal approval, proceeds, surplus/deficit) | Done |
@@ -28,12 +28,12 @@ one role per user, one item per contract, fixed annual interest, unversioned pro
 | 9 Administration (users, roles/permissions/bands, policies, products, categories, drawers, calendar, templates, notifications, audit search/export) | Done |
 | 10 Quality & deployment | Partial — see "Outstanding" |
 
-Requirement-level status: [docs/REQUIREMENTS_TRACEABILITY.md](docs/REQUIREMENTS_TRACEABILITY.md) — 138 implemented,
-16 partial, 5 not implemented, 1 Won't (SRS) of 160 functional requirements.
+Requirement-level status: [docs/REQUIREMENTS_TRACEABILITY.md](docs/REQUIREMENTS_TRACEABILITY.md) — 139 implemented,
+16 partial, 4 not implemented, 1 Won't (SRS) of 160 functional requirements.
 
 ## Outstanding
 * **Business decisions** (docs/OPEN_BUSINESS_DECISIONS.md): all policies ship unconfigured; legal wording of templates is a placeholder.
-* **Not implemented:** MFA; contract amendments; petty-cash expenses; background report exports; email/SMS.
+* **Not implemented:** MFA; petty-cash expenses; background report exports; email/SMS.
 * **Partial:** self-service password reset, refresh-token rotation, multi-branch isolation test, multi-approver rules,
   Khmer translations and PDF reference test, re-appraisal within renewal, customer webcam photo, opening-float confirmation.
 * **Testing gaps:** concurrency stress, property-based engine tests, coverage, full role × endpoint matrix, performance,

@@ -2,7 +2,7 @@
 
 Status: **Implemented** = behaviour present in the backend service and API (and UI where applicable); where the evidence names a test, it is covered by an automated test — otherwise it is implemented but not separately tested; **Partial** = implemented with the stated gap; **Not implemented** = absent. Evidence names the module or test. Business policies remain configurable and unapproved — see OPEN_BUSINESS_DECISIONS.md.
 
-Summary: Implemented: 138, Partial: 16, Not implemented: 5, Won't (SRS): 1 (of 160 functional requirements).
+Summary: Implemented: 139, Partial: 16, Not implemented: 4, Won't (SRS): 1 (of 160 functional requirements).
 
 | ID | Title | Priority | Status | Evidence / gap |
 |---|---|---|---|---|
@@ -52,7 +52,7 @@ Summary: Implemented: 138, Partial: 16, Not implemented: 5, Won't (SRS): 1 (of 1
 | FR-CTR-008 | Activation and loan disbursement | Must | Implemented | contracts.activate (one transaction, idempotent, insufficient cash check); test_disbursement_rules, E2E 1 |
 | FR-CTR-009 | Contract printing | Must | Implemented | documents/service.contract_docs (contract, ticket with barcode, loan receipt), reprint marked COPY |
 | FR-CTR-010 | Contract status management | Must | Implemented | services/contracts |
-| FR-CTR-011 | Contract amendments | Must | Not implemented | Contract amendments workflow (CONTRACT_AMENDMENT) not implemented. Fee waivers (approved) are available separately. |
+| FR-CTR-011 | Contract amendments | Must | Implemented | services/amendments: CONTRACT_AMENDMENT approval (owner) for RATE_CHANGE and GRACE_CHANGE (new AMENDMENT term version after interest is settled to the effective date; M1/M2 before grace end only) and ITEM_CORRECTION (before/after kept). Cost increases refused unless `contract.amendment_cost_increase_permitted` (AC1); earlier versions read-only (AC2); audited (AC3). Payments posted before an applied amendment cannot be reversed. Fee waivers stay a separate FEE_WAIVER approval. tests/test_amendments.py |
 | FR-CTR-012 | Contract history | Must | Implemented | contracts.timeline from audit; Contract → Timeline tab |
 | FR-CTR-013 | Contract cancellation | Must | Implemented | services/contracts |
 | FR-CALC-001 | Single calculation service | Must | Implemented | calc/engine (tests/test_engine.py) |

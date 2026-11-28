@@ -25,7 +25,7 @@ documentation: `/api/docs` when `EXPOSE_DOCS=true` and not in production (develo
 | Customers | `/customers`, `/customers/{id}`, `/customers/{id}/status|identifications|documents|history`, `/identifications/{iid}/verify|reveal` |
 | Items & inventory | `/items`, `/items/{id}`, `/items/{id}/photos|history|label|intake|movements|incidents|observations|disposal-requests|disposals`, `/item-categories`, `/storage-locations`, `/movements`, `/incidents`, `/stock-counts` |
 | Products | `/loan-products`, `/loan-products/{id}/submit|new-version|retire` |
-| Contracts | `/calculations/preview`, `/contracts`, `/contracts/lookup`, `/contracts/{id}`, `/submit`, `/activate`, `/cancel`, `/quote`, `/ledger`, `/timeline`, `/fee-waivers`, `/statement` |
+| Contracts | `/calculations/preview`, `/contracts`, `/contracts/lookup`, `/contracts/{id}`, `/submit`, `/activate`, `/cancel`, `/quote`, `/ledger`, `/timeline`, `/fee-waivers`, `/statement`, `/amendments` (GET history, POST request → CONTRACT_AMENDMENT approval) |
 | Payments | `/contracts/{id}/payments`, `/contracts/{id}/redeem`, `/payments`, `/payments/{id}`, `/payments/{id}/reversal-requests`, `/refunds`, `/refunds/{id}/complete` |
 | Renewals | `/contracts/{id}/renewal-quote`, `/contracts/{id}/renewals`, `/contracts/{id}/renewal-exception-requests` |
 | Release | `/contracts/{id}/release-readiness`, `/contracts/{id}/release`, `/contracts/{id}/exception-release-requests`, `/releases`, `/releases/{id}/reverse` |

@@ -39,7 +39,7 @@ const TONES: Record<string, "success" | "warning" | "danger" | "info" | "default
   DISPOSED: "outline", MISSING: "danger", DAMAGED: "danger", RETURNED: "outline", OPEN: "success", CLOSED: "default",
   REOPENED: "warning", CONFIRMED: "success", COMPLETED: "success", LIABILITY: "warning", REQUESTED: "warning",
   RESTRICTED: "warning", BLOCKED: "danger", INACTIVE: "outline", DECEASED: "outline", RESOLVED: "default", SUBMITTED: "warning",
-  UNCONFIGURED: "danger", RETIRED: "outline", LOCKED: "danger", WITHIN_TOLERANCE: "success", USED: "default",
+  UNCONFIGURED: "danger", RETIRED: "outline", LOCKED: "danger", WITHIN_TOLERANCE: "success", USED: "default", APPLIED: "success",
 };
 
 export function StatusBadge({ status, className }: { status?: string | null; className?: string }) {

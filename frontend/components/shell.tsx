@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Bell, CalendarDays, Check, ChevronRight, ChevronsUpDown, KeyRound, Languages, LogOut, Moon, Palette, PanelLeft, Search, Sun, Wallet } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Bell, CalendarDays, Check, ChevronRight, ChevronsUpDown, KeyRound, Languages, LogOut, Maximize2, Minimize2, Moon, Palette, PanelLeft, Search, Sun, Type, Wallet } from "lucide-react";
 import { api } from "@/lib/api";
 import { KHMER_ENABLED, t } from "@/lib/i18n";
 import { NAV, ROLE_LABEL, navForPath } from "@/lib/nav";
@@ -17,11 +17,60 @@ function save(key: string, v: string) { try { localStorage.setItem(key, v); } ca
 function load(key: string): string | null { try { return localStorage.getItem(key); } catch { return null; } }
 
 /** Applies an appearance preference to <html> and remembers it for this browser. */
-function setAppearance(k: "theme" | "accent" | "density", v: string) {
+function setAppearance(k: "theme" | "accent" | "text", v: string) {
   const el = document.documentElement;
-  if (k === "accent" && v === "emerald") el.removeAttribute("data-accent");
+  if ((k === "accent" && v === "emerald") || (k === "text" && v === "md")) el.removeAttribute(`data-${k}`);
   else el.setAttribute(`data-${k}`, v);
   save(`psms.${k}`, v);
+  textListeners.forEach((fn) => fn());
+}
+
+const TEXT_SIZES = [{ id: "sm", label: "Small" }, { id: "md", label: "Default" }, { id: "lg", label: "Large" }, { id: "xl", label: "Extra large" }] as const;
+const textListeners = new Set<() => void>();
+const subscribeText = (fn: () => void) => { textListeners.add(fn); return () => { textListeners.delete(fn); }; };
+const readText = () => document.documentElement.getAttribute("data-text") ?? "md";
+
+/** Interface text size (scales the root font, so every rem-based size follows). Saved per browser. */
+function TextSizeMenu() {
+  const size = useSyncExternalStore(subscribeText, readText, () => "md");
+  const idx = TEXT_SIZES.findIndex((s) => s.id === size);
+  const step = (d: number) => { const n = TEXT_SIZES[idx + d]; if (n) setAppearance("text", n.id); };
+  return (
+    <DropdownMenu>
+      <Tip label="Text size"><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label="Text size"><Type /></Button></DropdownMenuTrigger></Tip>
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuLabel>Text size</DropdownMenuLabel>
+        <div className="flex items-center gap-1 px-2 pb-2">
+          <Button variant="outline" size="sm" className="h-8 flex-1 text-xs" disabled={idx <= 0} onClick={() => step(-1)} aria-label="Smaller text">A−</Button>
+          <Button variant="outline" size="sm" className="h-8 flex-1 text-xs" disabled={size === "md"} onClick={() => setAppearance("text", "md")}>Reset</Button>
+          <Button variant="outline" size="sm" className="h-8 flex-1 text-sm font-semibold" disabled={idx >= TEXT_SIZES.length - 1} onClick={() => step(1)} aria-label="Larger text">A+</Button>
+        </div>
+        <DropdownMenuSeparator />
+        {TEXT_SIZES.map((s) => (
+          <DropdownMenuItem key={s.id} onSelect={(e) => { e.preventDefault(); setAppearance("text", s.id); }}>
+            {s.label}{size === s.id && <Check className="ml-auto" />}</DropdownMenuItem>))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+const subscribeFullscreen = (fn: () => void) => { document.addEventListener("fullscreenchange", fn); return () => document.removeEventListener("fullscreenchange", fn); };
+const noopSubscribe = () => () => {};
+
+/** Full screen for counter terminals; hidden where the browser does not allow it. */
+function FullscreenButton() {
+  const full = useSyncExternalStore(subscribeFullscreen, () => !!document.fullscreenElement, () => false);
+  const supported = useSyncExternalStore(noopSubscribe, () => !!document.fullscreenEnabled, () => false);
+  if (!supported) return null;
+  const label = full ? "Exit full screen" : "Full screen";
+  return (
+    <Tip label={label}>
+      <Button variant="ghost" size="icon" className="size-8" aria-label={label}
+        onClick={() => void (full ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => undefined)}>
+        {full ? <Minimize2 /> : <Maximize2 />}
+      </Button>
+    </Tip>
+  );
 }
 
 function GlobalSearch() {
@@ -112,13 +161,11 @@ function UserMenu({ collapsed }: { collapsed: boolean }) {
   const { me, logout } = useSession();
   const [theme, setTheme] = useState("light");
   const [accent, setAccent] = useState("emerald");
-  const [density, setDensity] = useState("comfortable");
-  useEffect(() => { setTheme(load("psms.theme") ?? "light"); setAccent(load("psms.accent") ?? "emerald"); setDensity(load("psms.density") ?? "comfortable"); }, []);
-  const apply = (k: "theme" | "accent" | "density", v: string) => {
+  useEffect(() => { setTheme(load("psms.theme") ?? "light"); setAccent(load("psms.accent") ?? "emerald"); }, []);
+  const apply = (k: "theme" | "accent", v: string) => {
     setAppearance(k, v);
     if (k === "theme") setTheme(v);
     if (k === "accent") setAccent(v);
-    if (k === "density") setDensity(v);
   };
   if (!me) return null;
   const initials = me.display_name.split(/\s+/).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
@@ -141,8 +188,6 @@ function UserMenu({ collapsed }: { collapsed: boolean }) {
         <DropdownMenuLabel className="flex items-center gap-1.5"><Palette className="size-3" /> Accent</DropdownMenuLabel>
         <div className="flex gap-2 px-2 pb-2">{[["emerald", "oklch(0.47 0.095 168)"], ["blue", "oklch(0.5 0.16 255)"], ["violet", "oklch(0.5 0.18 295)"], ["amber", "oklch(0.55 0.13 60)"]].map(([v, c]) =>
           <button key={v} aria-label={`${v} accent`} onClick={() => apply("accent", v)} className={cn("size-6 cursor-pointer rounded-full ring-offset-2 ring-offset-popover", accent === v && "ring-2 ring-foreground/60")} style={{ background: c }} />)}</div>
-        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); apply("density", density === "compact" ? "comfortable" : "compact"); }}>
-          Compact density{density === "compact" && <Check className="ml-auto" />}</DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild><Link href="/account/password"><KeyRound /> {t("common.changePassword")}</Link></DropdownMenuItem>
         <DropdownMenuItem onSelect={() => logout()} className="text-danger focus:text-danger"><LogOut /> {t("common.signOut")}</DropdownMenuItem>
@@ -239,6 +284,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <span className="hidden h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium text-muted-foreground lg:flex" title={t("common.businessDate")}>
                   <CalendarDays className="size-3.5" />{me.business_date}</span>
                 <CashierChip />
+                <TextSizeMenu />
+                <FullscreenButton />
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label="Language"><Languages /></Button></DropdownMenuTrigger>
                   <DropdownMenuContent align="end">

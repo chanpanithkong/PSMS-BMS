@@ -11,7 +11,7 @@ currency minor unit), rates `NUMERIC(12,8)`, enumerations as text with CHECK con
 | Configuration | settings (versioned, approval-linked), numbering_sequences, holidays, loan_products (code+version), product_fees, item_categories (JSON attribute schema), storage_locations, cash_drawers, document_templates |
 | Customers | customers, customer_identifications (encrypted number, keyed hash, last4), customer_contacts, customer_documents, contact_logs, stored_files |
 | Items & custody | pawn_items, item_appraisals, item_photos, item_movements, item_incidents, stock_counts, stock_count_lines |
-| Contracts | pawn_contracts, contract_items, contract_terms (insert-only full parameter copy), contract_renewals, contract_amendments (unused — amendments not implemented), customer_notices, payment_arrangements |
+| Contracts | pawn_contracts, contract_items, contract_terms (insert-only full parameter copy), contract_renewals, contract_amendments (request, before/after, effective date, resulting term version), customer_notices, payment_arrangements |
 | Ledger | loan_charges (debit ledger), payments, payment_allocations, payment_reversals, refunds |
 | Release / forfeiture | item_releases, forfeiture_reviews, disposal_approvals, item_disposals, disposal_proceeds |
 | Cash | cashier_sessions, cash_movements, cash_transfers, cash_reconciliations (generated difference column) |

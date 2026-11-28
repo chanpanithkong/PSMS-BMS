@@ -59,3 +59,5 @@ UI: every policy screen shows a status badge (`Unconfigured`, `Draft`, `Pending 
 4. **Cash rounding** applies only to payoff-type amounts (redemption, renewal) paid in cash when the product defines `cash_rounding_unit`; the difference is posted as a `CASH_ROUNDING` charge (positive or negative), never hidden in interest (E16).
 5. **Capitalisation (M5)** is modelled as a renewal option, not a separate accrual method: unpaid interest is moved to principal by a negative INTEREST charge and a positive PRINCIPAL charge, both referencing the renewal.
 6. **Loan approval** is required when no threshold is configured, when principal > configured threshold, when LTV exceeds the limit, or when the customer is RESTRICTED. Blocked customers are refused outright (BR-CUS-003).
+
+**Contract amendments (FR-CTR-011).** `contract.amendment_cost_increase_permitted` is seeded **false**, so amendments that would raise a customer's payoff are refused. Owner and legal adviser to confirm whether any cost-increasing amendment is ever allowed, and whether owner approval should apply to every amendment type.

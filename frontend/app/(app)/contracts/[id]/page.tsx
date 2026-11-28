@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Alert, Badge, Input, NativeSelect, TBody, TD, TH, THead, TR, Table, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/primitives";
 import { ConfirmDialog, DL, ErrorState, Field, Money, PageHeader, QuoteBreakdown, ReasonDialog, RuleList, Section, StatusBadge, useApi, type Quote } from "@/components/common";
 import { MethodPicker, useMySession } from "@/components/counter";
+import { ContractAmendments } from "@/components/contract-amendments";
 
 interface Detail {
   id: string; draft_number: string; contract_number: string | null; ticket_number: string | null; status: string; condition: string | null; currency: string; principal: string;
@@ -85,7 +86,7 @@ export default function ContractDetail({ params }: { params: Promise<{ id: strin
       </div>
       <Tabs defaultValue="items" className="mt-5">
         <TabsList><TabsTrigger value="items">Items</TabsTrigger><TabsTrigger value="terms">Terms versions ({c.terms.length})</TabsTrigger>
-          <TabsTrigger value="ledger">Ledger</TabsTrigger><TabsTrigger value="documents">Documents ({docs?.items.length ?? 0})</TabsTrigger><TabsTrigger value="timeline">Timeline</TabsTrigger></TabsList>
+          <TabsTrigger value="amendments">Amendments</TabsTrigger><TabsTrigger value="ledger">Ledger</TabsTrigger><TabsTrigger value="documents">Documents ({docs?.items.length ?? 0})</TabsTrigger><TabsTrigger value="timeline">Timeline</TabsTrigger></TabsList>
         <TabsContent value="items"><Section title="Pledged items"><Table><THead><TR><TH>Item</TH><TH>Description</TH><TH>Status</TH><TH>Location</TH><TH className="text-right">Value at pledge</TH></TR></THead>
           <TBody>{c.items.map((i) => <TR key={i.id}><TD><Link className="text-primary hover:underline" href={`/items/${i.id}`}>{i.item_number}</Link></TD><TD>{i.description}</TD><TD><StatusBadge status={i.status} /></TD><TD>{i.location?.code ?? "—"}</TD><TD className="text-right"><Money value={i.assessed_value_at_pledge} currency={i.currency} /></TD></TR>)}</TBody></Table></Section></TabsContent>
         <TabsContent value="terms"><Section title="Term versions" description="Insert-only; previous versions are read-only (BR-CTR-003).">
@@ -93,6 +94,9 @@ export default function ContractDetail({ params }: { params: Promise<{ id: strin
             <TBody>{c.terms.map((t) => <TR key={t.id}><TD>v{t.version_no} {t.is_current && <Badge tone="primary">Current</Badge>}</TD><TD>{t.reason}</TD><TD>{t.start_date}</TD><TD>{t.maturity_date}</TD><TD>{t.grace_end_date}</TD>
               <TD>{t.interest_method} · {t.rate} {t.rate_unit}</TD><TD>{t.product_code} v{t.product_version}</TD><TD className="text-right"><Money value={t.principal_at_start} currency={c.currency} /></TD></TR>)}</TBody></Table>
         </Section></TabsContent>
+        <TabsContent value="amendments">{(() => { const cur = c.terms.find((t) => t.is_current) ?? c.terms[c.terms.length - 1];
+          return <ContractAmendments contractId={id} status={c.status} currentRate={`${cur.rate} ${cur.rate_unit}`} currentGrace={Number(cur.params.grace_days ?? 0)}
+            interestMethod={cur.interest_method} items={c.items} onChanged={all} />; })()}</TabsContent>
         <TabsContent value="ledger"><div className="grid gap-4 xl:grid-cols-3">
           <Section title="Charges (debit ledger)" className="xl:col-span-2"><Table><THead><TR><TH>Date</TH><TH>Component</TH><TH>Period</TH><TH>Source</TH><TH>Status</TH><TH className="text-right">Amount</TH></TR></THead>
             <TBody>{ledger?.charges.map((x) => <TR key={x.id} className={x.status === "REVERSED" ? "text-muted-foreground line-through" : ""}><TD>{x.business_date}</TD><TD>{x.component}{x.fee_code ? ` · ${x.fee_code}` : ""}</TD>
