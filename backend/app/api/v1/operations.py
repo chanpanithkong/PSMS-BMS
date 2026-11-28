@@ -647,6 +647,75 @@ def activate_template(template_id: uuid.UUID, actor: Actor = Depends(require("te
     return row(t, ["id", "doc_type", "language", "version", "status"])
 
 
+# ------------------------------------------------------------------------------------------------ expenses (FR-CSH-006)
+
+
+class ExpenseIn(Strict):
+    category_code: str = Field(min_length=1, max_length=30)
+    amount: DecimalStr
+    currency: str = Field(min_length=3, max_length=3)
+    receipt_reference: str = Field(min_length=1, max_length=100)
+    description: str = Field(min_length=3, max_length=1000)
+    payee: str | None = Field(default=None, max_length=200)
+    cashier_session_id: uuid.UUID | None = None
+
+
+def _expense(db: Session, e) -> dict:
+    from app.services import expenses as exp_svc
+    names = {c["code"]: c["name"] for c in exp_svc.categories(db)}
+    u = db.get(User, e.recorded_by)
+    s = db.get(CashierSession, e.session_id)
+    return row(e, ["id", "expense_number", "category_code", "description", "payee", "amount", "currency", "receipt_reference",
+                   "business_date", "status", "approval_request_id", "created_at", "posted_at", "recorded_by"],
+               category_name=names.get(e.category_code, e.category_code), recorded_by_name=u.display_name if u else None,
+               session_number=s.session_number if s else None)
+
+
+@router.get("/expense-categories", tags=["Cashier"])
+def expense_categories(actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
+    from app.services import expenses as exp_svc
+    return exp_svc.categories(db)
+
+
+@router.post("/expenses", status_code=201, tags=["Cashier"])
+def record_expense(body: ExpenseIn, request: Request, key: str = Depends(idempotency_key),
+                   actor: Actor = Depends(require("expense.record")), db: Session = Depends(get_db, scope="function")):
+    from app.services import expenses as exp_svc
+    replay = idem.begin(db, actor, key, request.url.path, body.model_dump())
+    if replay:
+        return replay
+    e = exp_svc.record(db, actor, body.cashier_session_id, body.category_code, body.amount, body.currency,
+                       body.receipt_reference, body.description, body.payee)
+    return idem.finish(db, actor, key, 201, _expense(db, e))
+
+
+@router.get("/expenses", tags=["Cashier"])
+def list_expenses(date_from: date | None = None, date_to: date | None = None, status: str | None = None,
+                  mine: bool = False, params: PageParams = Depends(), actor: Actor = Depends(authenticated),
+                  db: Session = Depends(get_db, scope="function")):
+    """Own expenses for cashiers; all branch expenses for cash.view or expense.approve holders."""
+    from app.models.cash import OperatingExpense
+    stmt = select(OperatingExpense).where(OperatingExpense.branch_id.in_(actor.branch_ids))
+    if mine or not (actor.can("cash.view") or actor.can("expense.approve")):
+        stmt = stmt.where(OperatingExpense.recorded_by == actor.user_id)
+    if date_from:
+        stmt = stmt.where(OperatingExpense.business_date >= date_from)
+    if date_to:
+        stmt = stmt.where(OperatingExpense.business_date <= date_to)
+    if status:
+        stmt = stmt.where(OperatingExpense.status == status)
+    return paginate(db, stmt, params, lambda e: _expense(db, e),
+                    {"business_date": OperatingExpense.business_date, "amount": OperatingExpense.amount},
+                    OperatingExpense.created_at.desc())
+
+
+@router.post("/expenses/{expense_id}/cancel", tags=["Cashier"])
+def cancel_expense(expense_id: uuid.UUID, body: ReasonIn, actor: Actor = Depends(require("expense.record")),
+                   db: Session = Depends(get_db, scope="function")):
+    from app.services import expenses as exp_svc
+    return _expense(db, exp_svc.cancel(db, actor, expense_id, body.reason))
+
+
 # ------------------------------------------------------------------------------------------------ holidays
 
 

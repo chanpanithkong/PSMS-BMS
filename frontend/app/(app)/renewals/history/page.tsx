@@ -1,4 +1,5 @@
 "use client";
+import { t as tr } from "@/lib/i18n";
 import { useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Input } from "@/components/ui/primitives";
@@ -15,10 +16,10 @@ export default function RenewalHistory() {
   const [query, setQuery] = useState<Record<string, string | undefined>>({ status: "ACTIVE,REDEMPTION_PAID,REDEEMED,FORFEITURE_REVIEW,FORFEITED" });
   return (
     <>
-      <PageHeader title="Renewal history" crumbs={[{ label: "Renewals" }, { label: "History" }]} description="Open a contract to see every renewal with previous and new maturity, amounts and approvals (FR-REN-006)." />
+      <PageHeader title={tr("Renewal history")} crumbs={[{ label: "Renewals" }, { label: "History" }]} description={tr("Open a contract to see every renewal with previous and new maturity, amounts and approvals (FR-REN-006).")} />
       <DataTable<ContractSummary> path="/contracts" query={query} columns={cols} rowHref={(r) => `/contracts/${r.id}`}
         toolbar={<form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setQuery({ ...query, q: q || undefined }); }}>
-          <Input placeholder="Contract, ticket or customer" value={q} onChange={(e) => setQ(e.target.value)} /><Button variant="secondary">Search</Button></form>} />
+          <Input placeholder={tr("Contract, ticket or customer")} value={q} onChange={(e) => setQ(e.target.value)} /><Button variant="secondary">{tr("Search")}</Button></form>} />
     </>
   );
 }

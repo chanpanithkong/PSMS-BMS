@@ -1,4 +1,5 @@
 "use client";
+import { t as tr } from "@/lib/i18n";
 import { useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
@@ -20,12 +21,12 @@ export default function Sessions() {
   const [q, setQ] = useState({});
   return (
     <>
-      <PageHeader title="Session history" crumbs={[{ label: "Cashier" }, { label: "Session history" }]} description="Cashiers see their own sessions; managers, accountants and auditors see all." />
+      <PageHeader title={tr("Session history")} crumbs={[{ label: "Cashier" }, { label: "Session history" }]} description={tr("Cashiers see their own sessions; managers, accountants and auditors see all.")} />
       <DataTable<S> path="/cashier-sessions" query={q} columns={cols} rowHref={(r) => `/cashier/sessions/${r.id}`}
         toolbar={<form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setQ(Object.fromEntries(Object.entries(f).filter(([, v]) => v))); }}>
-          <Input type="date" className="w-40" value={f.business_date} onChange={(e) => setF({ ...f, business_date: e.target.value })} aria-label="Business date" />
-          <NativeSelect className="w-44" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })} aria-label="Status"><option value="">Any status</option>{["OPEN", "PENDING_OPENING", "PENDING_APPROVAL", "CLOSED", "REOPENED", "CANCELLED"].map((s) => <option key={s}>{s}</option>)}</NativeSelect>
-          <Button variant="secondary">Filter</Button></form>} />
+          <Input type="date" className="w-40" value={f.business_date} onChange={(e) => setF({ ...f, business_date: e.target.value })} aria-label={tr("Business date")} />
+          <NativeSelect className="w-44" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })} aria-label={tr("Status")}><option value="">{tr("Any status")}</option>{["OPEN", "PENDING_OPENING", "PENDING_APPROVAL", "CLOSED", "REOPENED", "CANCELLED"].map((s) => <option key={s}>{s}</option>)}</NativeSelect>
+          <Button variant="secondary">{tr("Filter")}</Button></form>} />
     </>
   );
 }

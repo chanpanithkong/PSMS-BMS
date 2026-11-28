@@ -143,6 +143,22 @@ def me(actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scop
     return _me(db, db.get(User, actor.user_id))
 
 
+class LanguageIn(Strict):
+    language: str = Field(pattern="^(en|km)$")
+
+
+@router.put("/me/language")
+def set_language(body: LanguageIn, actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
+    """FR-DOC-010: the user's interface language, kept across devices and sessions."""
+    from app.core.audit import audit
+    u = db.get(User, actor.user_id)
+    if u.preferred_language != body.language:
+        audit(db, actor, "user.language", entity_type="user", entity_id=u.id,
+              before={"language": u.preferred_language}, after={"language": body.language})
+        u.preferred_language = body.language
+    return _me(db, u)
+
+
 @router.post("/password/change", status_code=204)
 def change_password(body: PasswordChangeIn, request: Request, actor: Actor = Depends(authenticated),
                     db: Session = Depends(get_db, scope="function")):

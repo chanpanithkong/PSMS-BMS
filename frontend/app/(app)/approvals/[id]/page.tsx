@@ -1,4 +1,5 @@
 "use client";
+import { t as tr } from "@/lib/i18n";
 import Link from "next/link";
 import { use, useState } from "react";
 import { Check, X } from "lucide-react";
@@ -25,8 +26,8 @@ function Payload({ p }: { p: Record<string, unknown> }) {
   return (
     <div className="space-y-3 text-sm">
       {(before !== undefined || after !== undefined) && <div className="grid gap-3 sm:grid-cols-2">
-        <div><p className="mb-1 text-xs text-muted-foreground">Current</p><pre className="overflow-auto rounded-md bg-muted p-2 text-xs">{JSON.stringify(before ?? null, null, 2)}</pre></div>
-        <div><p className="mb-1 text-xs text-muted-foreground">Proposed</p><pre className="overflow-auto rounded-md bg-primary/5 p-2 text-xs">{JSON.stringify(after, null, 2)}</pre></div></div>}
+        <div><p className="mb-1 text-xs text-muted-foreground">{tr("Current")}</p><pre className="overflow-auto rounded-md bg-muted p-2 text-xs">{JSON.stringify(before ?? null, null, 2)}</pre></div>
+        <div><p className="mb-1 text-xs text-muted-foreground">{tr("Proposed")}</p><pre className="overflow-auto rounded-md bg-primary/5 p-2 text-xs">{JSON.stringify(after, null, 2)}</pre></div></div>}
       {Array.isArray(reasons) && <ul className="list-disc pl-5">{(reasons as { message: string }[]).map((r, i) => <li key={i}>{r.message}</li>)}</ul>}
       {!!eligibility && <pre className="max-h-48 overflow-auto rounded-md bg-muted p-2 text-xs">{JSON.stringify(eligibility, null, 2)}</pre>}
       {!!preview && <pre className="max-h-48 overflow-auto rounded-md bg-muted p-2 text-xs">{JSON.stringify(preview, null, 2)}</pre>}
@@ -53,25 +54,25 @@ export default function ApprovalDetail({ params }: { params: Promise<{ id: strin
   return (
     <>
       <PageHeader title={a.request_number} crumbs={[{ label: "Approvals", href: "/approvals" }, { label: a.request_number }]} description={a.action}
-        actions={<><StatusBadge status={a.status} className="text-sm" />{target && <Button asChild variant="outline" size="sm"><Link href={target}>Open record</Link></Button>}
-          {a.is_mine && a.status === "PENDING" && <Button size="sm" variant="ghost" onClick={async () => { try { await api.post(`/approval-requests/${id}/cancel`, { reason: "Withdrawn by requester" }); reload(); } catch (e) { toast.error(errorMessage(e)); } }}>Withdraw</Button>}</>} />
+        actions={<><StatusBadge status={a.status} className="text-sm" />{target && <Button asChild variant="outline" size="sm"><Link href={target}>{tr("Open record")}</Link></Button>}
+          {a.is_mine && a.status === "PENDING" && <Button size="sm" variant="ghost" onClick={async () => { try { await api.post(`/approval-requests/${id}/cancel`, { reason: "Withdrawn by requester" }); reload(); } catch (e) { toast.error(errorMessage(e)); } }}>{tr("Withdraw")}</Button>}</>} />
       <div className="grid gap-4 xl:grid-cols-3">
-        <Section title="Request" className="xl:col-span-2">
+        <Section title={tr("Request")} className="xl:col-span-2">
           <DL cols={3} items={[["Type", a.request_type.replace(/_/g, " ").toLowerCase()], ["Amount", a.amount ? <Money key="a" value={a.amount} currency={a.currency} /> : "—"], ["Required permission", a.required_permission],
             ["Requested by", a.requested_by_name], ["Requested at", new Date(a.requested_at).toLocaleString()], ["Entity", a.entity_type]]} />
-          <p className="mt-4 text-sm"><span className="text-muted-foreground">Reason: </span>{a.reason}</p>
+          <p className="mt-4 text-sm"><span className="text-muted-foreground">{tr("Reason:")} </span>{a.reason}</p>
           <div className="mt-4"><Payload p={a.payload} /></div>
         </Section>
-        <Section title="Decision">
+        <Section title={tr("Decision")}>
           {(a.required_approvals > 1 || a.approvals.length > 1) && <div className="mb-4 space-y-2 text-sm">
-            <p className="font-medium">Approvals {a.approvals.length} of {a.required_approvals} <span className="font-normal text-muted-foreground">· each by a different eligible user (FR-CFG-005)</span></p>
+            <p className="font-medium">{tr("Approvals")} {a.approvals.length} of {a.required_approvals} <span className="font-normal text-muted-foreground">{tr("· each by a different eligible user (FR-CFG-005)")}</span></p>
             {a.approvals.map((x) => <div key={x.sequence} className="rounded-md border p-2"><div className="flex justify-between gap-2"><b>{x.name}</b><span className="text-xs text-muted-foreground">{new Date(x.decided_at).toLocaleString()}</span></div>
               {x.note && <p className="text-xs text-muted-foreground">{x.note}</p>}</div>)}
           </div>}
           {a.status === "PENDING" ? a.can_decide ? <div className="space-y-3">
-            <Field label="Note" hint="Required when rejecting"><Textarea value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-            <div className="flex gap-2"><Button variant="success" disabled={busy} onClick={() => decide("APPROVE")}><Check /> Approve</Button>
-              <Button variant="destructive" disabled={busy || note.trim().length < 3} onClick={() => decide("REJECT")}><X /> Reject</Button></div>
+            <Field label={tr("Note")} hint={tr("Required when rejecting")}><Textarea value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+            <div className="flex gap-2"><Button variant="success" disabled={busy} onClick={() => decide("APPROVE")}><Check /> {tr("Approve")}</Button>
+              <Button variant="destructive" disabled={busy || note.trim().length < 3} onClick={() => decide("REJECT")}><X /> {tr("Reject")}</Button></div>
           </div> : <Alert tone="info">{approvedByMe ? "You have approved this request. It needs another approver; no one can approve twice." : a.is_mine ? "You raised this request and cannot decide it (BR-AUT-002)." : `Deciding requires ${a.required_permission}, an adequate amount band, and not being the creator of the transaction.`}</Alert>
             : <DL cols={1} items={[["Decided by", a.decided_by_name], ["Decided at", a.decided_at && new Date(a.decided_at).toLocaleString()], ["Note", a.decision_note],
               ["Result", a.execution_result ? <pre key="r" className="text-xs whitespace-pre-wrap">{JSON.stringify(a.execution_result, null, 2)}</pre> : "—"]]} />}

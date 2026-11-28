@@ -1,4 +1,5 @@
 "use client";
+import { t } from "@/lib/i18n";
 import * as React from "react";
 import { Checkbox as CheckboxPrimitive, Dialog as DialogPrimitive, DropdownMenu as DM, Label as LabelPrimitive, Tabs as TabsPrimitive, Tooltip as TooltipPrimitive } from "radix-ui";
 import { Check, X } from "lucide-react";
@@ -79,7 +80,7 @@ export function Alert({ tone = "info", title, children, className }: { tone?: "i
     danger: "border-danger/20 bg-danger-soft/70 [--tone:var(--danger)]", success: "border-success/20 bg-success-soft/70 [--tone:var(--success)]" };
   return (
     <div role={tone === "danger" ? "alert" : "status"} className={cn("relative overflow-hidden rounded-lg border py-3 pr-4 pl-5 text-sm before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-[var(--tone)]", tones[tone], className)}>
-      {title && <p className="font-semibold text-[var(--tone)]">{title}</p>}
+      {title && <p className="font-semibold text-[var(--tone)]">{t(title)}</p>}
       {children && <div className={cn(title && "mt-1", "text-foreground/80 [&_b]:text-foreground")}>{children}</div>}
     </div>
   );
@@ -109,8 +110,8 @@ export function DialogContent({ className, children, title, description, wide, .
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
       <DialogPrimitive.Content className={cn("fixed top-1/2 left-1/2 z-50 grid max-h-[90vh] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-xl border bg-card p-6 shadow-lg data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95", wide ? "max-w-3xl" : "max-w-lg", className)} {...props}>
         <div>
-          <DialogPrimitive.Title className="text-lg font-semibold">{title}</DialogPrimitive.Title>
-          {description ? <DialogPrimitive.Description className="mt-1 text-sm text-muted-foreground">{description}</DialogPrimitive.Description>
+          <DialogPrimitive.Title className="text-lg font-semibold">{t(title)}</DialogPrimitive.Title>
+          {description ? <DialogPrimitive.Description className="mt-1 text-sm text-muted-foreground">{t(description)}</DialogPrimitive.Description>
             : <DialogPrimitive.Description className="sr-only">{title}</DialogPrimitive.Description>}
         </div>
         {children}

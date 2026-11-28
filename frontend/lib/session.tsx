@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
-import type { Lang } from "@/lib/i18n";
+import { type Lang, setCurrentLang } from "@/lib/i18n";
 
 export interface Me {
   id: string; username: string; display_name: string; email: string | null; roles: string[]; permissions: string[];
@@ -28,7 +28,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [runtime, setRuntime] = useState<Runtime | null>(null);
   const [loading, setLoading] = useState(true);
+  // Before sign-in the language comes from this browser; after sign-in from the user's saved preference.
   const [lang, setLangState] = useState<Lang>("en");
+  useEffect(() => {
+    let saved: string | null = null;
+    try { saved = localStorage.getItem("psms.lang"); } catch { /* private mode */ }
+    if (saved === "km") queueMicrotask(() => setLangState("km"));   // after hydration, so server and client agree
+  }, []);
   const router = useRouter();
   const path = usePathname();
 
@@ -36,6 +42,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     try {
       const m = await api.get<Me>("/auth/me");
       setMe(m);
+      if (m.preferred_language) { setLangState(m.preferred_language); try { localStorage.setItem("psms.lang", m.preferred_language); } catch { /* */ } }
       if (!m.must_change_password) setRuntime(await api.get<Runtime>("/settings/public/runtime"));
     } catch {
       setMe(null);
@@ -58,9 +65,15 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async () => {
     try { await api.post("/auth/logout"); } finally { setMe(null); router.replace("/login"); }
   }, [router]);
-  const setLang = (l: Lang) => setLangState(l);
+  const setLang = useCallback((l: Lang) => {
+    setLangState(l);
+    try { localStorage.setItem("psms.lang", l); } catch { /* private mode */ }
+    if (me) api.put<Me>("/auth/me/language", { language: l }).then(setMe).catch(() => undefined);
+  }, [me]);
+  setCurrentLang(lang);                     // t() reads the current language during this render
 
-  return <SessionContext.Provider value={{ me, runtime, loading, lang, setLang, can, refresh, logout }}>{children}</SessionContext.Provider>;
+  // Remount the tree on a language change so every t() call re-renders in the new language.
+  return <SessionContext.Provider value={{ me, runtime, loading, lang, setLang, can, refresh, logout }}><LangScope key={lang}>{children}</LangScope></SessionContext.Provider>;
 }
 
 export function useSession(): Ctx {
@@ -68,3 +81,5 @@ export function useSession(): Ctx {
   if (!c) throw new Error("useSession outside SessionProvider");
   return c;
 }
+
+function LangScope({ children }: { children: React.ReactNode }) { return <>{children}</>; }

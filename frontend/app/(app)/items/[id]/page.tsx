@@ -1,4 +1,5 @@
 "use client";
+import { t as tr } from "@/lib/i18n";
 import Link from "next/link";
 import { locationOptions } from "@/lib/locations";
 import { use, useEffect, useState } from "react";
@@ -34,7 +35,7 @@ function Photo({ itemId, photoId }: { itemId: string; photoId: string }) {
     return () => { if (url) URL.revokeObjectURL(url); };
   }, [itemId, photoId]);
   // eslint-disable-next-line @next/next/no-img-element -- authenticated blob URL, not optimisable by next/image
-  return src ? <img src={src} alt="Item photograph" className="aspect-square w-full rounded-md border object-cover" /> : <div className="aspect-square animate-pulse rounded-md bg-muted" />;
+  return src ? <img src={src} alt={tr("Item photograph")} className="aspect-square w-full rounded-md border object-cover" /> : <div className="aspect-square animate-pulse rounded-md bg-muted" />;
 }
 
 export default function ItemDetail({ params }: { params: Promise<{ id: string }> }) {
@@ -64,29 +65,29 @@ export default function ItemDetail({ params }: { params: Promise<{ id: string }>
       <PageHeader title={`${it.item_number}`} crumbs={[{ label: "Pawn items", href: "/items" }, { label: it.item_number }]} description={it.description}
         actions={<>
           <StatusBadge status={it.status} className="text-sm" />
-          <Button size="sm" variant="outline" onClick={label}><Tag /> Print label</Button>
-          {can("custody.manage") && it.status === "IN_CUSTODY" && !it.intake_confirmed && <Button size="sm" onClick={() => setDlg("intake")}>Confirm intake</Button>}
-          {can("custody.manage") && inCustody && <Button size="sm" variant="outline" onClick={() => setDlg("move")}><MoveRight /> Move</Button>}
-          {can("custody.manage") && !["RELEASED", "DISPOSED", "RETURNED", "DRAFT"].includes(it.status) && <Button size="sm" variant="outline" onClick={() => setDlg("incident")}><AlertTriangle /> Report incident</Button>}
-          {can("item.edit", "custody.manage") && <Button size="sm" variant="ghost" onClick={() => setDlg("observe")}>Add observation</Button>}
+          <Button size="sm" variant="outline" onClick={label}><Tag /> {tr("Print label")}</Button>
+          {can("custody.manage") && it.status === "IN_CUSTODY" && !it.intake_confirmed && <Button size="sm" onClick={() => setDlg("intake")}>{tr("Confirm intake")}</Button>}
+          {can("custody.manage") && inCustody && <Button size="sm" variant="outline" onClick={() => setDlg("move")}><MoveRight /> {tr("Move")}</Button>}
+          {can("custody.manage") && !["RELEASED", "DISPOSED", "RETURNED", "DRAFT"].includes(it.status) && <Button size="sm" variant="outline" onClick={() => setDlg("incident")}><AlertTriangle /> {tr("Report incident")}</Button>}
+          {can("item.edit", "custody.manage") && <Button size="sm" variant="ghost" onClick={() => setDlg("observe")}>{tr("Add observation")}</Button>}
         </>} />
-      {!it.valuation_ok && <Alert tone="warning" className="mb-4" title="Valuation exception pending">Collateral value exceeds market value; a manager must approve before contract activation.</Alert>}
-      {it.open_incident && <Alert tone="danger" className="mb-4" title="Open incident">Release, forfeiture and disposal are blocked until a manager resolves the incident (BR-ITM-006).</Alert>}
+      {!it.valuation_ok && <Alert tone="warning" className="mb-4" title={tr("Valuation exception pending")}>{tr("Collateral value exceeds market value; a manager must approve before contract activation.")}</Alert>}
+      {it.open_incident && <Alert tone="danger" className="mb-4" title={tr("Open incident")}>{tr("Release, forfeiture and disposal are blocked until a manager resolves the incident (BR-ITM-006).")}</Alert>}
       <div className="grid gap-4 xl:grid-cols-3">
-        <Section title="Appraisal" className="xl:col-span-2">
+        <Section title={tr("Appraisal")} className="xl:col-span-2">
           <DL cols={3} items={[["Category", it.category.name], ["Brand / model", [it.brand, it.model].filter(Boolean).join(" ") || "—"], ["Serial", it.serial_number],
             ["Quantity", it.quantity], ["Condition", it.condition_grade], ["Accessories", it.accessories], ["Market value", <Money key="m" value={it.market_value} currency={it.currency} />],
             ["Collateral value", <Money key="a" value={it.assessed_value} currency={it.currency} />], ["Valuation date", it.valuation_date], ["Valuation basis", it.valuation_basis],
             ["Location", it.location ? `${it.location.code} · ${it.location.name}` : "—"], ["Seal / bag", it.seal_number],
             ["Contract", it.contract ? <Link key="c" className="text-primary hover:underline" href={`/contracts/${it.contract.id}`}>{it.contract.number}</Link> : "—"],
-            ["Customer", <Link key="cu" className="text-primary hover:underline" href={`/customers/${it.customer_id}`}>Open profile</Link>],
+            ["Customer", <Link key="cu" className="text-primary hover:underline" href={`/customers/${it.customer_id}`}>{tr("Open profile")}</Link>],
             ...Object.entries(it.attributes).map(([k, v]) => [k.replace(/_/g, " "), String(v)] as [string, string])]} />
-          {it.condition_notes && <p className="mt-3 text-sm"><span className="text-muted-foreground">Condition notes: </span>{it.condition_notes}</p>}
+          {it.condition_notes && <p className="mt-3 text-sm"><span className="text-muted-foreground">{tr("Condition notes:")} </span>{it.condition_notes}</p>}
         </Section>
         <Section title={`Photographs (${it.photos.length})`}>
-          {it.photos.length === 0 ? <p className="text-sm text-muted-foreground">No photographs. Minimum {it.category.min_photos} required at intake.</p> :
+          {it.photos.length === 0 ? <p className="text-sm text-muted-foreground">{tr("No photographs. Minimum")} {it.category.min_photos} {tr("required at intake.")}</p> :
             <div className="grid grid-cols-3 gap-2">{it.photos.map((p) => <div key={p.id}><Photo itemId={id} photoId={p.id} /><p className="mt-0.5 text-[10px] text-muted-foreground">{p.stage}</p></div>)}</div>}
-          {can("item.edit", "custody.manage") && <label className="mt-3 inline-flex cursor-pointer items-center rounded-md border px-3 py-1.5 text-sm hover:bg-accent">Add photo
+          {can("item.edit", "custody.manage") && <label className="mt-3 inline-flex cursor-pointer items-center rounded-md border px-3 py-1.5 text-sm hover:bg-accent">{tr("Add photo")}
             <input type="file" accept="image/jpeg,image/png" capture="environment" className="sr-only" onChange={async (e) => {
               const f = e.target.files?.[0]; if (!f) return;
               const fd = new FormData(); fd.append("file", f); fd.append("stage", it.status === "DRAFT" ? "INTAKE" : "CUSTODY");
@@ -94,50 +95,50 @@ export default function ItemDetail({ params }: { params: Promise<{ id: string }>
             }} /></label>}
         </Section>
       </div>
-      <Section title="Custody and disposition trail" description="Append-only; corrections are new movements (FR-INV-010)." className="mt-4">
-        <Table><THead><TR><TH>When</TH><TH>Movement</TH><TH>From</TH><TH>To</TH><TH>Status</TH><TH>By</TH><TH>Reason</TH></TR></THead>
+      <Section title={tr("Custody and disposition trail")} description={tr("Append-only; corrections are new movements (FR-INV-010).")} className="mt-4">
+        <Table><THead><TR><TH>{tr("When")}</TH><TH>{tr("Movement")}</TH><TH>{tr("From")}</TH><TH>{tr("To")}</TH><TH>{tr("Status")}</TH><TH>{tr("By")}</TH><TH>{tr("Reason")}</TH></TR></THead>
           <TBody>{h?.movements.map((m) => <TR key={m.id}><TD className="whitespace-nowrap">{new Date(m.at).toLocaleString()}</TD><TD>{m.type}</TD><TD>{m.from ?? "—"}</TD><TD>{m.to ?? "—"}</TD>
             <TD className="text-xs">{m.status_before} → {m.status_after}</TD><TD>{m.by}</TD><TD className="max-w-xs truncate">{m.reason}</TD></TR>)}</TBody></Table>
       </Section>
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <Section title="Appraisal history">
+        <Section title={tr("Appraisal history")}>
           <ul className="space-y-2 text-sm">{h?.appraisals.map((a, i) => <li key={i} className="border-b pb-2"><b>{a.stage}</b> · {new Date(a.at).toLocaleDateString()} · {a.by}
             <p className="text-muted-foreground">{[a.condition_grade, a.condition_notes, a.assessed_value && `collateral ${a.assessed_value}`].filter(Boolean).join(" · ")}</p></li>)}</ul>
         </Section>
-        <Section title="Incidents, releases and disposal">
+        <Section title={tr("Incidents, releases and disposal")}>
           <ul className="space-y-2 text-sm">
             {h?.incidents.map((x) => <li key={x.id}><StatusBadge status={x.status} /> {x.type} — {x.description}{x.resolution && ` (resolved: ${x.resolution})`}</li>)}
-            {h?.releases.map((r) => <li key={r.release_number}>Release {r.release_number} to {r.recipient} on {r.released_at.slice(0, 10)}{r.exception && " · exception"}{r.reversed && " · reversed"}</li>)}
-            {h?.disposal && <li>Disposal {h.disposal.disposal_number} by {h.disposal.method} on {h.disposal.disposed_at}: sale {h.disposal.sale_price}, surplus/deficit {h.disposal.surplus_deficit}</li>}
-            {!h?.incidents.length && !h?.releases.length && !h?.disposal && <li className="text-muted-foreground">None.</li>}
+            {h?.releases.map((r) => <li key={r.release_number}>{tr("Release")} {r.release_number} to {r.recipient} on {r.released_at.slice(0, 10)}{r.exception && " · exception"}{r.reversed && " · reversed"}</li>)}
+            {h?.disposal && <li>{tr("Disposal")} {h.disposal.disposal_number} by {h.disposal.method} on {h.disposal.disposed_at}{tr(": sale")} {h.disposal.sale_price}{tr(", surplus/deficit")} {h.disposal.surplus_deficit}</li>}
+            {!h?.incidents.length && !h?.releases.length && !h?.disposal && <li className="text-muted-foreground">{tr("None.")}</li>}
           </ul>
         </Section>
       </div>
 
       <Dialog open={dlg === "intake" || dlg === "move"} onOpenChange={(o) => !o && setDlg(null)}>
-        <DialogContent title={dlg === "intake" ? "Confirm intake into custody" : "Record custody movement"} description="The item will show at the new location once recorded.">
-          {dlg === "move" && <Field label="Movement type"><NativeSelect value={form.movement_type} onChange={(e) => setForm({ ...form, movement_type: e.target.value })}>
-            <option value="TRANSFER">Transfer</option><option value="RETRIEVE">Retrieve for inspection</option><option value="RETURN_TO_LOCATION">Return to location</option></NativeSelect></Field>}
-          <Field label="Storage location" required><NativeSelect value={form.location_id} onChange={(e) => setForm({ ...form, location_id: e.target.value })}>
-            <option value="">Choose…</option>{locationOptions(locs).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</NativeSelect></Field>
-          {dlg === "intake" ? <Field label="Seal / bag number"><Input value={form.seal_number} onChange={(e) => setForm({ ...form, seal_number: e.target.value })} /></Field>
-            : <Field label="Reason" required><Input value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></Field>}
+        <DialogContent title={dlg === "intake" ? "Confirm intake into custody" : "Record custody movement"} description={tr("The item will show at the new location once recorded.")}>
+          {dlg === "move" && <Field label={tr("Movement type")}><NativeSelect value={form.movement_type} onChange={(e) => setForm({ ...form, movement_type: e.target.value })}>
+            <option value="TRANSFER">{tr("Transfer")}</option><option value="RETRIEVE">{tr("Retrieve for inspection")}</option><option value="RETURN_TO_LOCATION">{tr("Return to location")}</option></NativeSelect></Field>}
+          <Field label={tr("Storage location")} required><NativeSelect value={form.location_id} onChange={(e) => setForm({ ...form, location_id: e.target.value })}>
+            <option value="">{tr("Choose…")}</option>{locationOptions(locs).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</NativeSelect></Field>
+          {dlg === "intake" ? <Field label={tr("Seal / bag number")}><Input value={form.seal_number} onChange={(e) => setForm({ ...form, seal_number: e.target.value })} /></Field>
+            : <Field label={tr("Reason")} required><Input value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></Field>}
           <div className="flex justify-end"><Button disabled={!form.location_id || (dlg === "move" && form.reason.length < 2)} onClick={() => dlg === "intake"
             ? act(() => api.post(`/items/${id}/intake`, { location_id: form.location_id, seal_number: form.seal_number || null }), "Intake confirmed")
-            : act(() => api.post(`/items/${id}/movements`, { movement_type: form.movement_type, to_location_id: form.location_id, reason: form.reason }), "Movement recorded")}>Save</Button></div>
+            : act(() => api.post(`/items/${id}/movements`, { movement_type: form.movement_type, to_location_id: form.location_id, reason: form.reason }), "Movement recorded")}>{tr("Save")}</Button></div>
         </DialogContent>
       </Dialog>
       <Dialog open={dlg === "incident"} onOpenChange={(o) => !o && setDlg(null)}>
-        <DialogContent title="Report incident" description="Managers are notified. Missing/damaged items are blocked from release until reviewed.">
-          <Field label="Type"><NativeSelect value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}><option>DAMAGED</option><option>MISSING</option><option>OTHER</option></NativeSelect></Field>
-          <Field label="Description" required><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
-          <div className="flex justify-end"><Button variant="destructive" disabled={form.notes.length < 3} onClick={() => act(() => api.post(`/items/${id}/incidents`, { type: form.type, description: form.notes }), "Incident reported")}>Report</Button></div>
+        <DialogContent title={tr("Report incident")} description={tr("Managers are notified. Missing/damaged items are blocked from release until reviewed.")}>
+          <Field label={tr("Type")}><NativeSelect value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}><option>DAMAGED</option><option>MISSING</option><option>OTHER</option></NativeSelect></Field>
+          <Field label={tr("Description")} required><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
+          <div className="flex justify-end"><Button variant="destructive" disabled={form.notes.length < 3} onClick={() => act(() => api.post(`/items/${id}/incidents`, { type: form.type, description: form.notes }), "Incident reported")}>{tr("Report")}</Button></div>
         </DialogContent>
       </Dialog>
       <Dialog open={dlg === "observe"} onOpenChange={(o) => !o && setDlg(null)}>
-        <DialogContent title="Add condition observation" description="Intake condition cannot be edited after activation; observations are recorded separately (FR-ITM-004).">
-          <Field label="Observation" required><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
-          <div className="flex justify-end"><Button disabled={form.notes.length < 2} onClick={() => act(() => api.post(`/items/${id}/observations`, { notes: form.notes }), "Observation recorded")}>Save</Button></div>
+        <DialogContent title={tr("Add condition observation")} description={tr("Intake condition cannot be edited after activation; observations are recorded separately (FR-ITM-004).")}>
+          <Field label={tr("Observation")} required><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
+          <div className="flex justify-end"><Button disabled={form.notes.length < 2} onClick={() => act(() => api.post(`/items/${id}/observations`, { notes: form.notes }), "Observation recorded")}>{tr("Save")}</Button></div>
         </DialogContent>
       </Dialog>
     </>

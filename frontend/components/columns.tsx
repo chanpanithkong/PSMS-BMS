@@ -1,4 +1,5 @@
 "use client";
+import { t as tr } from "@/lib/i18n";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Badge } from "@/components/ui/primitives";
@@ -11,7 +12,7 @@ export const contractCols: ColumnDef<ContractSummary, unknown>[] = [
   { header: "Customer", cell: ({ row }) => row.original.customer.full_name_en },
   { header: "Status", cell: ({ row }) => <span className="flex gap-1"><StatusBadge status={row.original.status} /><StatusBadge status={row.original.condition} /></span> },
   { header: "Maturity", cell: ({ row }) => row.original.maturity_date ?? "—" },
-  { header: "Product", cell: ({ row }) => <span>{row.original.product.code} v{row.original.product.version}{row.original.product.is_illustrative && <Badge tone="warning" className="ml-1">Illustrative</Badge>}</span> },
+  { header: "Product", cell: ({ row }) => <span>{row.original.product.code} v{row.original.product.version}{row.original.product.is_illustrative && <Badge tone="warning" className="ml-1">{tr("Illustrative")}</Badge>}</span> },
   { header: "Principal", cell: ({ row }) => <Money value={row.original.principal} currency={row.original.currency} /> },
 ];
 

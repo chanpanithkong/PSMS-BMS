@@ -1,4 +1,5 @@
 "use client";
+import { t as tr } from "@/lib/i18n";
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -43,17 +44,17 @@ function LoginForm() {
       if (r.recovery_codes) setCodes({ list: r.recovery_codes, mustChange: r.must_change_password }); else await finish(r.must_change_password);
     } catch (e) { setError(errorMessage(e)); setCode(""); } finally { setBusy(false); }
   };
-  if (codes) return <RecoveryCodes codes={codes.list} onDone={() => finish(codes.mustChange)} doneLabel="Saved — continue" />;
+  if (codes) return <RecoveryCodes codes={codes.list} onDone={() => finish(codes.mustChange)} doneLabel={tr("Saved — continue")} />;
   if (step) return (
     <form onSubmit={second} className="space-y-4" noValidate>
       {error && <Alert tone="danger">{error}</Alert>}
-      {step.kind === "enrol" && step.setup ? <><Alert tone="info" title="Two-step sign-in is required for your role">Set up an authenticator app now, then enter the code it shows.</Alert><SetupKey setup={step.setup} /></>
+      {step.kind === "enrol" && step.setup ? <><Alert tone="info" title={tr("Two-step sign-in is required for your role")}>{tr("Set up an authenticator app now, then enter the code it shows.")}</Alert><SetupKey setup={step.setup} /></>
         : <p className="text-sm text-muted-foreground">{useRecovery ? "Enter one of your recovery codes. Each code works once." : "Enter the 6-digit code from your authenticator app."}</p>}
-      {useRecovery ? <Field label="Recovery code"><Input className="h-10 font-mono uppercase" autoFocus value={code} onChange={(e) => setCode(e.target.value)} placeholder="XXXX-XXXX-XXXX" /></Field>
+      {useRecovery ? <Field label={tr("Recovery code")}><Input className="h-10 font-mono uppercase" autoFocus value={code} onChange={(e) => setCode(e.target.value)} placeholder="XXXX-XXXX-XXXX" /></Field>
         : <CodeInput value={code} onChange={setCode} autoFocus />}
       <Button className="h-10 w-full" disabled={busy || (useRecovery ? code.trim().length < 12 : code.length !== 6)}>{busy ? <Loader2 className="animate-spin" /> : <ShieldCheck />} {step.kind === "enrol" ? "Turn on and sign in" : "Verify"}</Button>
       <div className="flex justify-between text-xs">
-        <button type="button" className="cursor-pointer text-muted-foreground hover:text-foreground" onClick={() => { setStep(null); setError(null); }}>&larr; Back</button>
+        <button type="button" className="cursor-pointer text-muted-foreground hover:text-foreground" onClick={() => { setStep(null); setError(null); }}>{tr("← Back")}</button>
         {step.kind === "verify" && <button type="button" className="cursor-pointer text-primary hover:underline" onClick={() => { setUseRecovery(!useRecovery); setCode(""); }}>{useRecovery ? "Use authenticator code" : "Use a recovery code"}</button>}
       </div>
     </form>
@@ -61,9 +62,9 @@ function LoginForm() {
   return (
     <form onSubmit={onSubmit} className="space-y-4" noValidate>
       {error && <Alert tone="danger">{error}</Alert>}
-      <Field label="Username" error={errors.username?.message}><Input className="h-10" autoComplete="username" autoFocus aria-invalid={!!errors.username} {...register("username")} /></Field>
-      <Field label="Password" error={errors.password?.message}><Input className="h-10" type="password" autoComplete="current-password" aria-invalid={!!errors.password} {...register("password")} /></Field>
-      <Button className="h-10 w-full" disabled={isSubmitting}>{isSubmitting ? <Loader2 className="animate-spin" /> : <LockKeyhole />} Sign in</Button>
+      <Field label={tr("Username")} error={errors.username?.message}><Input className="h-10" autoComplete="username" autoFocus aria-invalid={!!errors.username} {...register("username")} /></Field>
+      <Field label={tr("Password")} error={errors.password?.message}><Input className="h-10" type="password" autoComplete="current-password" aria-invalid={!!errors.password} {...register("password")} /></Field>
+      <Button className="h-10 w-full" disabled={isSubmitting}>{isSubmitting ? <Loader2 className="animate-spin" /> : <LockKeyhole />} {tr("Sign in")}</Button>
     </form>
   );
 }
@@ -74,6 +75,13 @@ const FEATURES = [
   { icon: ShieldCheck, title: "Segregation of duties", text: "Approvals by a second person; an immutable audit trail." },
   { icon: ScrollText, title: "Contracts, tickets and receipts", text: "Numbered PDF documents for every posting." },
 ];
+
+function LanguageToggle() {
+  const { lang, setLang } = useSession();
+  return <div className="mb-6 flex justify-end gap-1 text-xs">
+    {(["en", "km"] as const).map((l) => <button key={l} type="button" onClick={() => setLang(l)} aria-pressed={lang === l}
+      className={`cursor-pointer rounded-full border px-3 py-1 ${lang === l ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"}`}>{l === "en" ? "English" : "ខ្មែរ"}</button>)}</div>;
+}
 
 export default function LoginPage() {
   return (
@@ -87,23 +95,24 @@ export default function LoginPage() {
             <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M12 2 3 7v2h18V7z" /><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18" /></svg>
             <span className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-[oklch(0.28_0.055_180)] bg-[oklch(0.78_0.13_80)]" />
           </span>
-          <div><p className="font-semibold tracking-tight">PSMS</p><p className="text-xs text-white/60">Pawn Shop Management System</p></div>
+          <div><p className="font-semibold tracking-tight">PSMS</p><p className="text-xs text-white/60">{tr("Pawn Shop Management System")}</p></div>
         </div>
         <div className="relative mt-auto max-w-lg">
-          <h2 className="text-3xl leading-tight font-semibold tracking-tight">Run the counter, the vault and the books from one place.</h2>
+          <h2 className="text-3xl leading-tight font-semibold tracking-tight">{tr("Run the counter, the vault and the books from one place.")}</h2>
           <ul className="mt-8 grid gap-5">{FEATURES.map((f) => (
             <li key={f.title} className="flex gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white/10 ring-1 ring-white/15"><f.icon className="size-4" /></span>
-              <span><span className="block text-sm font-medium">{f.title}</span><span className="block text-sm text-white/65">{f.text}</span></span></li>))}</ul>
+              <span><span className="block text-sm font-medium">{tr(f.title)}</span><span className="block text-sm text-white/65">{tr(f.text)}</span></span></li>))}</ul>
         </div>
-        <p className="relative mt-12 text-xs text-white/45">Based on PSMS-SRS-001 v0.9 · business policies pending owner approval</p>
+        <p className="relative mt-12 text-xs text-white/45">{tr("Based on PSMS-SRS-001 v0.9 · business policies pending owner approval")}</p>
       </aside>
       <main className="flex items-center justify-center p-6 sm:p-12">
         <div className="w-full max-w-sm">
-          <div className="mb-8 lg:hidden"><p className="text-lg font-semibold">PSMS</p><p className="text-sm text-muted-foreground">Pawn Shop Management System</p></div>
-          <h1 className="text-2xl font-semibold tracking-tight">Welcome back</h1>
-          <p className="mt-1 mb-7 text-sm text-muted-foreground">Sign in with your staff account to continue.</p>
+          <LanguageToggle />
+          <div className="mb-8 lg:hidden"><p className="text-lg font-semibold">PSMS</p><p className="text-sm text-muted-foreground">{tr("Pawn Shop Management System")}</p></div>
+          <h1 className="text-2xl font-semibold tracking-tight">{tr("Welcome back")}</h1>
+          <p className="mt-1 mb-7 text-sm text-muted-foreground">{tr("Sign in with your staff account to continue.")}</p>
           <Suspense><LoginForm /></Suspense>
-          <p className="mt-8 border-t pt-4 text-xs text-muted-foreground">Authorised staff only. Sign-in activity, failed attempts and lockouts are audited.</p>
+          <p className="mt-8 border-t pt-4 text-xs text-muted-foreground">{tr("Authorised staff only. Sign-in activity, failed attempts and lockouts are audited.")}</p>
         </div>
       </main>
     </div>

@@ -73,3 +73,7 @@ UI: every policy screen shows a status badge (`Unconfigured`, `Draft`, `Pending 
 **Customer photographs (FR-CUS-010, OQ-13).** `customer.photo_permitted` is **unset**, so photographs cannot be taken or uploaded. Owner and legal adviser to decide whether photographing customers is permitted (consent, retention); once approved, the customer page offers webcam capture.
 
 **Re-appraisal before renewal (FR-REN-007).** `renewal.reappraisal_required` is seeded **false**: staff may re-appraise items at renewal but are not forced to. Owner to decide whether some or all renewals need a fresh appraisal (e.g. for gold when prices move).
+
+**Operating expenses (FR-CSH-006).** `expense.categories` is **unset**, so no expense can be recorded, and `expense.approval_threshold` is **unset**, so every expense would need manager approval. Owner and accountant to approve the list of petty-cash categories and the amount a cashier may pay without approval (per currency).
+
+**Khmer translation review (FR-DOC-010, AS-04).** The Khmer interface text in `frontend/lib/locales/km.json` is a draft written without a native-speaking reviewer. Pawn and legal terms (e.g. ការលោះ redemption, រយៈពេលអនុគ្រោះ grace period, ចំនួនទូទាត់សរុប payoff, វេន cashier session) should be checked by a Khmer-speaking business user before staff rely on it; customer-facing Khmer documents additionally need the legal adviser.

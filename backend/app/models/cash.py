@@ -101,3 +101,29 @@ class CashReconciliation(IdMixin, CreatedMixin, Base):
     approval_request_id: Mapped[uuid.UUID | None] = uuid_fk("approval_requests.id", nullable=True)
     reconciled_by: Mapped[uuid.UUID] = uuid_fk("users.id")
     reconciled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class OperatingExpense(IdMixin, Base):
+    """Petty-cash operating expense paid from a cashier session (FR-CSH-006). Never edited once posted."""
+    __tablename__ = "operating_expenses"
+    branch_id: Mapped[uuid.UUID] = uuid_fk("branches.id")
+    expense_number: Mapped[str] = mapped_column(String(30), unique=True)
+    session_id: Mapped[uuid.UUID] = uuid_fk("cashier_sessions.id")
+    category_code: Mapped[str] = mapped_column(String(30))
+    description: Mapped[str] = mapped_column(Text)
+    payee: Mapped[str | None] = mapped_column(String(200))
+    amount: Mapped[Decimal] = mapped_column(MONEY)
+    currency: Mapped[str] = mapped_column(String(3))
+    receipt_reference: Mapped[str] = mapped_column(String(100))
+    business_date: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(20), default="PENDING_APPROVAL")
+    approval_request_id: Mapped[uuid.UUID | None] = uuid_fk("approval_requests.id", nullable=True)
+    cash_movement_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("cash_movements.id", ondelete="RESTRICT"))
+    recorded_by: Mapped[uuid.UUID] = uuid_fk("users.id")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (CheckConstraint("amount > 0", name="ck_expense_amount"),
+                      enum_check("status", ("PENDING_APPROVAL", "POSTED", "REJECTED", "CANCELLED"), "ck_expense_status"),
+                      CheckConstraint("status <> 'POSTED' OR cash_movement_id IS NOT NULL", name="ck_expense_posted_has_movement"),
+                      Index("ix_expense_branch_date", "branch_id", "business_date"))
+

@@ -1,3 +1,3 @@
 """Import domain services so that they register their approval executors."""
-from app.services import (amendments, cash, collections, contracts, forfeiture, items, payments, products, redemption,  # noqa: F401
-                          renewals, settings)
+from app.services import (amendments, cash, collections, contracts, expenses, forfeiture, items, payments, products,  # noqa: F401
+                          redemption, renewals, settings)

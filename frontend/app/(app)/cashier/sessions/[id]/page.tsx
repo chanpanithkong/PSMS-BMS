@@ -1,4 +1,5 @@
 "use client";
+import { t as tr } from "@/lib/i18n";
 import { use, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
@@ -17,11 +18,11 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
   return (
     <>
       <PageHeader title={`Session ${s.session_number}`} crumbs={[{ label: "Cashier" }, { label: "Session history", href: "/cashier/sessions" }, { label: s.session_number }]}
-        actions={s.status === "CLOSED" && can("cash.session.reopen.request") && <Button variant="outline" onClick={() => setReopen(true)}>Request reopening</Button>} />
+        actions={s.status === "CLOSED" && can("cash.session.reopen.request") && <Button variant="outline" onClick={() => setReopen(true)}>{tr("Request reopening")}</Button>} />
       <PendingOpening s={s} reload={reload} />
       <SessionView s={s} />
-      <ReasonDialog open={reopen} onOpenChange={setReopen} title="Request session reopening" description="Closed sessions are never edited; reopening requires owner approval (BR-CSH-004)."
-        onSubmit={async (reason) => { await api.post(`/cashier-sessions/${id}/reopen`, { reason }); toast.success("Reopening requested"); }} />
+      <ReasonDialog open={reopen} onOpenChange={setReopen} title={tr("Request session reopening")} description={tr("Closed sessions are never edited; reopening requires owner approval (BR-CSH-004).")}
+        onSubmit={async (reason) => { await api.post(`/cashier-sessions/${id}/reopen`, { reason }); toast.success(tr("Reopening requested")); }} />
     </>
   );
 }

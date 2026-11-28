@@ -1,4 +1,5 @@
 "use client";
+import { t as tr } from "@/lib/i18n";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Lock, Unlock } from "lucide-react";
@@ -31,34 +32,34 @@ export default function MySession() {
 
   return (
     <>
-      <PageHeader title="My cashier session" crumbs={[{ label: "Cashier" }, { label: "My session" }]}
-        description="One open session per cashier and per drawer. Cash transactions require your open session (BR-CSH-001). Closed sessions cannot be edited."
-        actions={s && !["PENDING_APPROVAL", "PENDING_OPENING"].includes(s.status) && <><Button asChild variant="outline"><Link href="/cashier/transfers">Cash transfer</Link></Button>
-          <Button onClick={() => { setCounted(""); setDenoms({}); setExplanation(""); key.current = newKey(); setCloseOpen(true); }}><Lock /> Close session</Button></>} />
-      {!loading && !s && can("cash.session.open") && <Section title="Open a session" description={`Cashier ${me?.display_name} · business date ${me?.business_date}`}>
+      <PageHeader title={tr("My cashier session")} crumbs={[{ label: "Cashier" }, { label: "My session" }]}
+        description={tr("One open session per cashier and per drawer. Cash transactions require your open session (BR-CSH-001). Closed sessions cannot be edited.")}
+        actions={s && !["PENDING_APPROVAL", "PENDING_OPENING"].includes(s.status) && <><Button asChild variant="outline"><Link href="/cashier/transfers">{tr("Cash transfer")}</Link></Button>
+          <Button onClick={() => { setCounted(""); setDenoms({}); setExplanation(""); key.current = newKey(); setCloseOpen(true); }}><Lock /> {tr("Close session")}</Button></>} />
+      {!loading && !s && can("cash.session.open") && <Section title={tr("Open a session")} description={`Cashier ${me?.display_name} · business date ${me?.business_date}`}>
         <div className="grid max-w-3xl gap-4 sm:grid-cols-3">
-          <Field label="Drawer" required><NativeSelect value={open.drawer_id} onChange={(e) => setOpen({ ...open, drawer_id: e.target.value })}><option value="">Choose…</option>
+          <Field label={tr("Drawer")} required><NativeSelect value={open.drawer_id} onChange={(e) => setOpen({ ...open, drawer_id: e.target.value })}><option value="">{tr("Choose…")}</option>
             {drawers?.filter((d) => d.is_active).map((d) => <option key={d.id} value={d.id} disabled={!!d.session}>{d.code} · {d.name} ({d.currency}){d.session ? " — in use" : ""}</option>)}</NativeSelect></Field>
-          <Field label="Opening float" required><MoneyInput value={open.amount} onChange={(v) => setOpen({ ...open, amount: v })} currency={drawer?.currency} disabled={useDenoms} /></Field>
-          <Field label="Source"><NativeSelect value={open.source} onChange={(e) => setOpen({ ...open, source: e.target.value })}><option value="VAULT_TRANSFER">Vault transfer</option><option value="PREVIOUS_CLOSING">Previous closing</option><option value="OTHER">Other</option></NativeSelect></Field>
+          <Field label={tr("Opening float")} required><MoneyInput value={open.amount} onChange={(v) => setOpen({ ...open, amount: v })} currency={drawer?.currency} disabled={useDenoms} /></Field>
+          <Field label={tr("Source")}><NativeSelect value={open.source} onChange={(e) => setOpen({ ...open, source: e.target.value })}><option value="VAULT_TRANSFER">{tr("Vault transfer")}</option><option value="PREVIOUS_CLOSING">{tr("Previous closing")}</option><option value="OTHER">{tr("Other")}</option></NativeSelect></Field>
         </div>
         <div className="mt-4 max-w-3xl"><Field label={open.source === "OTHER" ? "Where did the float come from?" : "Note (explain any difference from the previous closing)"} required={open.source === "OTHER"}>
           <Textarea value={open.note} onChange={(e) => setOpen({ ...open, note: e.target.value })} /></Field></div>
-        <p className="mt-1 text-xs text-muted-foreground">The float is compared with the drawer&apos;s previous closing count or a second user&apos;s count. A difference, or a float from another source, needs manager approval before transactions can be posted (FR-CSH-001).</p>
-        <Label className="my-3 flex items-center gap-2"><Checkbox checked={useDenoms} onCheckedChange={(v) => setUseDenoms(!!v)} /> Count by denomination</Label>
+        <p className="mt-1 text-xs text-muted-foreground">{tr("The float is compared with the drawer's previous closing count or a second user's count. A difference, or a float from another source, needs manager approval before transactions can be posted (FR-CSH-001).")}</p>
+        <Label className="my-3 flex items-center gap-2"><Checkbox checked={useDenoms} onCheckedChange={(v) => setUseDenoms(!!v)} /> {tr("Count by denomination")}</Label>
         {useDenoms && drawer && <DenominationGrid currency={drawer.currency} counts={denoms} setCounts={setDenoms} />}
-        {!drawers?.length && <Alert tone="warning">No cash drawers are configured. An administrator must add drawers under Settings → Cash drawers.</Alert>}
+        {!drawers?.length && <Alert tone="warning">{tr("No cash drawers are configured. An administrator must add drawers under Settings → Cash drawers.")}</Alert>}
         <Button className="mt-4" disabled={!open.drawer_id || !open.amount || (open.source === "OTHER" && open.note.trim().length < 3)} onClick={async () => {
           try { const r = await api.post<SessionDetail>("/cashier-sessions", { drawer_id: open.drawer_id, opening_amount: open.amount, opening_source: open.source, denominations: counts(), note: open.note || null });
-            if (r?.status === "OPEN") toast.success("Session opened"); else toast.warning("Session pending: opening float needs confirmation or approval"); reload(); }
-          catch (e) { toast.error(errorMessage(e)); } }}><Unlock /> Open session</Button>
+            if (r?.status === "OPEN") toast.success(tr("Session opened")); else toast.warning(tr("Session pending: opening float needs confirmation or approval")); reload(); }
+          catch (e) { toast.error(errorMessage(e)); } }}><Unlock /> {tr("Open session")}</Button>
       </Section>}
-      {s?.status === "PENDING_APPROVAL" && <Alert tone="warning" className="mb-4" title="Cash difference awaiting manager approval">The session is frozen until a manager approves the difference, or rejects it for a recount.</Alert>}
+      {s?.status === "PENDING_APPROVAL" && <Alert tone="warning" className="mb-4" title={tr("Cash difference awaiting manager approval")}>{tr("The session is frozen until a manager approves the difference, or rejects it for a recount.")}</Alert>}
       {s && <PendingOpening s={s} reload={reload} />}
       {s && <SessionView s={s} />}
-      {s && <ConfirmDialog open={closeOpen} onOpenChange={setCloseOpen} title={`Close session ${s.session_number}`} confirmLabel="Close and reconcile"
+      {s && <ConfirmDialog open={closeOpen} onOpenChange={setCloseOpen} title={`Close session ${s.session_number}`} confirmLabel={tr("Close and reconcile")}
         amount={<Money value={counted || "0"} currency={s.currency} />}
-        lines={[["Counted cash", <div key="c" className="space-y-2"><Label className="flex items-center gap-2"><Checkbox checked={useDenoms} onCheckedChange={(v) => setUseDenoms(!!v)} /> Count by denomination</Label>
+        lines={[["Counted cash", <div key="c" className="space-y-2"><Label className="flex items-center gap-2"><Checkbox checked={useDenoms} onCheckedChange={(v) => setUseDenoms(!!v)} /> {tr("Count by denomination")}</Label>
           {useDenoms ? <DenominationGrid currency={s.currency} counts={denoms} setCounts={setDenoms} /> : <MoneyInput value={counted} onChange={setCounted} currency={s.currency} />}</div>],
           ...(s.blind_count ? [] : [["Expected", <Money key="e" value={s.summary.expected} currency={s.currency} />] as [string, React.ReactNode]]),
           ["Explanation (required above tolerance)", <Textarea key="x" value={explanation} onChange={(e) => setExplanation(e.target.value)} />]]}

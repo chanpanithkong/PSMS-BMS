@@ -490,6 +490,36 @@ def rpt_reconciliation(db, actor, f):
             "difference", "flag"], principal_reconciliation(db, actor, d0, d1), {}
 
 
+def expenses_by_currency(db, actor, d0, d1) -> dict:
+    from app.models.cash import OperatingExpense
+    return {cur: D(v) for cur, v in db.execute(select(OperatingExpense.currency, func.sum(OperatingExpense.amount)).where(
+        OperatingExpense.branch_id.in_(actor.branch_ids), OperatingExpense.status == "POSTED",
+        OperatingExpense.business_date >= d0, OperatingExpense.business_date <= d1).group_by(OperatingExpense.currency)).all()}
+
+
+def rpt_expenses(db, actor, f):
+    """FR-CSH-006: posted petty-cash operating expenses by category, separate from loan and income movements."""
+    from app.models.cash import OperatingExpense
+    from app.services import expenses as exp_svc
+    d0, d1 = _range(f, actor)
+    names = {c["code"]: c["name"] for c in exp_svc.categories(db)}
+    users = _users(db)
+    q = select(OperatingExpense).where(OperatingExpense.branch_id.in_(actor.branch_ids), OperatingExpense.business_date >= d0,
+                                       OperatingExpense.business_date <= d1)
+    if f.get("status"):
+        q = q.where(OperatingExpense.status == f["status"])
+    else:
+        q = q.where(OperatingExpense.status == "POSTED")
+    if f.get("category"):
+        q = q.where(OperatingExpense.category_code == f["category"])
+    rows = [{"date": e.business_date.isoformat(), "expense": e.expense_number, "category": names.get(e.category_code, e.category_code),
+             "description": e.description, "payee": e.payee, "receipt": e.receipt_reference, "currency": e.currency,
+             "amount": str(e.amount), "status": e.status, "recorded_by": users.get(e.recorded_by)}
+            for e in db.execute(q.order_by(OperatingExpense.business_date, OperatingExpense.expense_number)).scalars()]
+    return ["date", "expense", "category", "description", "payee", "receipt", "currency", "amount", "status", "recorded_by"], \
+        rows, _totals(rows, None, ["amount"])
+
+
 def rpt_operational_income(db, actor, f):
     """FR-FIN-008: labelled operational, not statutory."""
     d0, d1 = _range(f, actor)
@@ -503,15 +533,18 @@ def rpt_operational_income(db, actor, f):
                                           .where(CashMovement.purpose == "OVER_SHORT", CashMovement.business_date >= d0,
                                                  CashMovement.business_date <= d1).group_by(CashMovement.currency, CashMovement.direction)).all():
         over_short[cur] = over_short.get(cur, ZERO) + (D(amt) if direction == "IN" else -D(amt))
-    for cur in sorted(set(inc) | set(surplus) | set(over_short)):
+    expenses = expenses_by_currency(db, actor, d0, d1)
+    for cur in sorted(set(inc) | set(surplus) | set(over_short) | set(expenses)):
         v = inc.get(cur, {"INTEREST": ZERO, "FEE": ZERO, "OVERDUE": ZERO, "REVERSED": ZERO, "CASH_ROUNDING": ZERO})
         total = v["INTEREST"] + v["FEE"] + v["OVERDUE"] - v["REVERSED"] + surplus.get(cur, ZERO) + over_short.get(cur, ZERO)
         rows.append({"currency": cur, "interest": str(v["INTEREST"]), "fees": str(v["FEE"]), "overdue": str(v["OVERDUE"]),
                      "reversed_income": str(v["REVERSED"]), "disposal_surplus_deficit": str(surplus.get(cur, ZERO)),
                      "cash_over_short": str(over_short.get(cur, ZERO)), "operational_result": str(total),
+                     "operating_expenses": str(expenses.get(cur, ZERO)),
+                     "result_after_expenses": str(total - expenses.get(cur, ZERO)),
                      "label": "Operational, not statutory"})
     return ["currency", "interest", "fees", "overdue", "reversed_income", "disposal_surplus_deficit", "cash_over_short",
-            "operational_result", "label"], rows, {}
+            "operational_result", "operating_expenses", "result_after_expenses", "label"], rows, {}
 
 
 REPORTS = {
@@ -533,6 +566,7 @@ REPORTS = {
     "RPT-16": ("Audit exception report", "audit.view", ["date_from", "date_to"], rpt16),
     "FIN-07": ("Principal reconciliation", "report.finance", ["date_from", "date_to"], rpt_reconciliation),
     "FIN-08": ("Operational income summary", "report.finance", ["date_from", "date_to"], rpt_operational_income),
+    "FIN-09": ("Operating expenses", "report.finance", ["date_from", "date_to", "category", "status"], rpt_expenses),
 }
 
 

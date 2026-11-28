@@ -104,7 +104,7 @@ html[data-text="lg"] { font-size: 112.5%; }
 html[data-text="xl"] { font-size: 125%; }
 
 @theme inline {
-  --font-sans: var(--font-inter), "Noto Sans Khmer", "Segoe UI", system-ui, sans-serif;
+  --font-sans: var(--font-inter), var(--font-khmer), "Noto Sans Khmer", "Segoe UI", system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -170,3 +170,10 @@ html[data-text="xl"] { font-size: 125%; }
   .no-print, [data-slot="sidebar"], header { display: none !important; }
   body { background: white; }
 }
+
+/* FR-DOC-010: Khmer has tall stacked vowels and subscript consonants; give it room and never clip it. */
+:lang(km) body { line-height: 1.7; }
+:lang(km) h1, :lang(km) h2 { line-height: 1.45; letter-spacing: 0; }
+:lang(km) .truncate { padding-block: 0.1em; }
+[lang="km"] { font-family: var(--font-khmer), "Noto Sans Khmer", var(--font-inter), sans-serif; }
+

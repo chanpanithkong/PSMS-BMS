@@ -2,7 +2,7 @@
 
 Status: **Implemented** = behaviour present in the backend service and API (and UI where applicable); where the evidence names a test, it is covered by an automated test — otherwise it is implemented but not separately tested; **Partial** = implemented with the stated gap; **Not implemented** = absent. Evidence names the module or test. Business policies remain configurable and unapproved — see OPEN_BUSINESS_DECISIONS.md.
 
-Summary: Implemented: 153, Partial: 4, Not implemented: 2, Won't (SRS): 1 (of 160 functional requirements).
+Summary: Implemented: 154, Partial: 4, Not implemented: 1, Won't (SRS): 1 (of 160 functional requirements).
 
 | ID | Title | Priority | Status | Evidence / gap |
 |---|---|---|---|---|
@@ -121,7 +121,7 @@ Summary: Implemented: 153, Partial: 4, Not implemented: 2, Won't (SRS): 1 (of 16
 | FR-CSH-003 | Cash receipts | Must | Implemented | services/cash |
 | FR-CSH-004 | Loan disbursements and cash disbursements | Must | Implemented | services/cash |
 | FR-CSH-005 | Cash transfers | Should | Implemented | cash transfers with threshold approval and receiver ≠ sender confirmation; test_cash_transfer_dual_control |
-| FR-CSH-006 | Operating expenses (optional) | Could | Not implemented | Petty-cash operating expenses not implemented (Could). |
+| FR-CSH-006 | Operating expenses (optional) | Could | Implemented | Expenses paid from the cashier's own open session by approved category (`expense.categories`), receipt reference required (AC1); up to `expense.approval_threshold` they post at once, above it (or with no threshold) an EXPENSE approval by another user releases the cash; rejected/cancelled expenses move no cash; never beyond the drawer balance. EXPENSE cash purpose kept separate from loan and income; FIN-09 report and "operating expenses / result after expenses" in FIN-08. `test_expenses.py`. |
 | FR-CSH-007 | Close session | Must | Implemented | close with count, expected formula, blind-count option; test_workflow5 |
 | FR-CSH-008 | Cash differences and adjustment approval | Must | Implemented | CASH_DIFFERENCE approval above tolerance, OVER_SHORT movement; test_workflow5 |
 | FR-CSH-009 | Reconciliation reports | Must | Implemented | services/cash |
@@ -152,7 +152,7 @@ Summary: Implemented: 153, Partial: 4, Not implemented: 2, Won't (SRS): 1 (of 16
 | FR-DOC-007 | Document register | Must | Implemented | document_records with checksum, template version, snapshot; immutable (trigger) |
 | FR-DOC-008 | In-application notifications | Must | Implemented | documents/* |
 | FR-DOC-009 | Optional email/SMS | Could | Not implemented | Email/SMS not implemented (Could). |
-| FR-DOC-010 | Khmer and Unicode support | Must | Partial | UTF-8 storage, Khmer name fields, Noto fonts (incl. Khmer) in the backend image, Khmer UI catalogue scaffold. Khmer translations and reference rendering test (TST-095) pending. |
+| FR-DOC-010 | Khmer and Unicode support | Must | Partial | UTF-8 storage, Khmer name fields, Noto fonts (incl. Khmer) in the backend image. Khmer interface: language switch on the sign-in page and in the shell, saved per user (`PUT /auth/me/language`, audited) and per browser; Noto Sans Khmer loaded with Khmer line height; ~910 strings translated (`frontend/lib/locales/km.json`) covering sign-in, shell and navigation, shared components and statuses, dashboard, customers, items, contracts, repayments, renewals, redemption and release, cashier screens, approvals, notifications and sign-in security; untranslated text falls back to English. **Draft translation — needs review by a native-speaking business user.** Remaining: administration/settings/report screens, server messages, Khmer printed documents (labels and owner-supplied legal text) and the reference rendering test (TST-095). `test_language.py`. |
 | FR-CFG-001 | Loan products and interest configuration | Must | Implemented | products service: all parameters mandatory, validation, enabled methods, max rates, owner approval; Settings → Loan products |
 | FR-CFG-002 | Fee configuration | Must | Implemented | services/settings, services/products |
 | FR-CFG-003 | Item categories and appraisal checklists | Must | Implemented | services/settings, services/products |

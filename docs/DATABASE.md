@@ -14,7 +14,7 @@ currency minor unit), rates `NUMERIC(12,8)`, enumerations as text with CHECK con
 | Contracts | pawn_contracts, contract_items, contract_terms (insert-only full parameter copy), contract_renewals, contract_amendments (request, before/after, effective date, resulting term version), customer_notices, payment_arrangements |
 | Ledger | loan_charges (debit ledger), payments, payment_allocations, payment_reversals, refunds |
 | Release / forfeiture | item_releases, forfeiture_reviews, disposal_approvals, item_disposals, disposal_proceeds |
-| Cash | cashier_sessions (statuses include PENDING_OPENING and CANCELLED; opening reference amount, second-user confirmer, opening approval — migration 0003), cash_movements, cash_transfers, cash_reconciliations (generated difference column) |
+| Cash | operating_expenses (migration 0008; EXPENSE approval type, expense.* permissions granted to existing roles), cashier_sessions (statuses include PENDING_OPENING and CANCELLED; opening reference amount, second-user confirmer, opening approval — migration 0003), cash_movements, cash_transfers, cash_reconciliations (generated difference column) |
 | System | notifications, document_records, jobs (outbox), idempotency_keys, daily_evaluations |
 
 ## Key integrity rules

@@ -84,6 +84,8 @@ PERMISSIONS: dict[str, tuple[str, str, bool, list[str]]] = {
     "cash.transfer.request": ("CSH", "Request cash transfers", False, ["CASHIER", "MANAGER"]),
     "cash.transfer.confirm": ("CSH", "Confirm receipt of transfers", False, ["CASHIER", "MANAGER"]),
     "cash.transfer.approve": ("CSH", "Approve transfers above threshold (CASH_TRANSFER)", True, ["MANAGER", "OWNER"]),
+    "expense.record": ("CSH", "Record petty-cash operating expenses from own session", False, ["CASHIER", "MANAGER"]),
+    "expense.approve": ("CSH", "Approve operating expenses above threshold (EXPENSE)", True, ["MANAGER", "OWNER"]),
     "report.contracts": ("RPT", "RPT-01, 03, 07, 08", False, ["OWNER", "MANAGER", "LOAN_OFFICER", "ACCOUNTANT", "AUDITOR"]),
     "report.finance": ("RPT", "RPT-02, 04, 05, 06, 11, 14, 15", False, ["OWNER", "MANAGER", "ACCOUNTANT", "AUDITOR"]),
     "report.custody": ("RPT", "RPT-09, 10", False, ["OWNER", "MANAGER", "CUSTODIAN", "AUDITOR"]),
@@ -112,4 +114,5 @@ APPROVAL_PERMISSION = {
     "VALUATION_EXCEPTION": "item.valuation.approve",
     "RELEASE_REVERSAL": "item.release.exception.approve",
     "PAYMENT_ARRANGEMENT": "collections.arrangement.approve",
+    "EXPENSE": "expense.approve",
 }

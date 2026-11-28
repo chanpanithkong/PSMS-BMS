@@ -1,4 +1,5 @@
 "use client";
+import { t as tr } from "@/lib/i18n";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -18,14 +19,14 @@ export default function Notifications() {
   };
   return (
     <>
-      <PageHeader title="Notification center" crumbs={[{ label: "Notifications" }]} description="In-app notifications for approvals, maturity, overdue contracts, cash differences and inventory incidents."
-        actions={<Button size="sm" variant="outline" onClick={() => mark("read")}>Mark all read</Button>} />
+      <PageHeader title={tr("Notification center")} crumbs={[{ label: "Notifications" }]} description={tr("In-app notifications for approvals, maturity, overdue contracts, cash differences and inventory incidents.")}
+        actions={<Button size="sm" variant="outline" onClick={() => mark("read")}>{tr("Mark all read")}</Button>} />
       <Tabs value={status} onValueChange={setStatus}><TabsList>
-        <TabsTrigger value="active">All</TabsTrigger><TabsTrigger value="unread">Unread {data?.unread ? `(${data.unread})` : ""}</TabsTrigger><TabsTrigger value="archived">Archived</TabsTrigger>
+        <TabsTrigger value="active">{tr("All")}</TabsTrigger><TabsTrigger value="unread">{tr("Unread")} {data?.unread ? `(${data.unread})` : ""}</TabsTrigger><TabsTrigger value="archived">{tr("Archived")}</TabsTrigger>
       </TabsList></Tabs>
       {error && <ErrorState error={error} retry={reload} />}
       <Card className="mt-3">
-        {data?.items.length === 0 && <EmptyState title="No notifications" />}
+        {data?.items.length === 0 && <EmptyState title={tr("No notifications")} />}
         <ul className="divide-y">{data?.items.map((n) => (
           <li key={n.id} className={cn("flex items-start gap-3 px-5 py-3", !n.read_at && "bg-primary/5")}>
             <Badge tone={n.severity === "CRITICAL" ? "danger" : n.severity === "WARNING" ? "warning" : "info"} className="mt-0.5">{n.type.replace(/_/g, " ").toLowerCase()}</Badge>
@@ -36,7 +37,7 @@ export default function Notifications() {
             </div>
             <div className="flex gap-1">
               <Button size="sm" variant="ghost" onClick={() => mark(n.read_at ? "unread" : "read", [n.id])}>{n.read_at ? "Unread" : "Read"}</Button>
-              {!n.archived_at && <Button size="sm" variant="ghost" onClick={() => mark("archive", [n.id])}>Archive</Button>}
+              {!n.archived_at && <Button size="sm" variant="ghost" onClick={() => mark("archive", [n.id])}>{tr("Archive")}</Button>}
             </div>
           </li>))}</ul>
       </Card>

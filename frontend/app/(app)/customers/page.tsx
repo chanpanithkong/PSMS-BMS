@@ -1,4 +1,5 @@
 "use client";
+import { t as tr } from "@/lib/i18n";
 import Link from "next/link";
 import { useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -26,15 +27,15 @@ export default function Customers() {
   const [query, setQuery] = useState<{ q?: string; status?: string }>({});
   return (
     <>
-      <PageHeader title="Customers" crumbs={[{ label: "Customers" }]} description="Search by customer number, name (Latin or Khmer), phone, contract or ticket number."
-        actions={can("customer.create") && <Button asChild><Link href="/customers/new"><Plus /> Register customer</Link></Button>} />
+      <PageHeader title={tr("Customers")} crumbs={[{ label: "Customers" }]} description={tr("Search by customer number, name (Latin or Khmer), phone, contract or ticket number.")}
+        actions={can("customer.create") && <Button asChild><Link href="/customers/new"><Plus /> {tr("Register customer")}</Link></Button>} />
       <DataTable<CustomerRow> path="/customers" query={query} columns={cols} rowHref={(r) => `/customers/${r.id}`}
-        empty={<EmptyState title="No customers found" action={can("customer.create") && <Button asChild size="sm"><Link href="/customers/new">Register customer</Link></Button>} />}
+        empty={<EmptyState title={tr("No customers found")} action={can("customer.create") && <Button asChild size="sm"><Link href="/customers/new">{tr("Register customer")}</Link></Button>} />}
         toolbar={<form className="flex w-full flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); setQuery({ q: q.trim().length >= 2 ? q.trim() : undefined, status: status || undefined }); }}>
-          <Input className="max-w-sm" placeholder="Search (min. 2 characters)" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search customers" />
-          <NativeSelect className="w-40" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
-            <option value="">All statuses</option>{["ACTIVE", "RESTRICTED", "BLOCKED", "INACTIVE", "DECEASED"].map((s) => <option key={s}>{s}</option>)}</NativeSelect>
-          <Button type="submit" variant="secondary">Search</Button></form>} />
+          <Input className="max-w-sm" placeholder={tr("Search (min. 2 characters)")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={tr("Search customers")} />
+          <NativeSelect className="w-40" value={status} onChange={(e) => setStatus(e.target.value)} aria-label={tr("Status")}>
+            <option value="">{tr("All statuses")}</option>{["ACTIVE", "RESTRICTED", "BLOCKED", "INACTIVE", "DECEASED"].map((s) => <option key={s}>{s}</option>)}</NativeSelect>
+          <Button type="submit" variant="secondary">{tr("Search")}</Button></form>} />
     </>
   );
 }

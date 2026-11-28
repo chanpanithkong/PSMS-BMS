@@ -104,6 +104,21 @@ def _approver_rules(v):
     return out
 
 
+def _expense_categories(v):
+    if not isinstance(v, list) or not v:
+        raise ValueError('must be a list of categories, e.g. [{"code": "UTILITIES", "name": "Electricity and water"}]')
+    seen, out = set(), []
+    for c in v:
+        if not isinstance(c, dict) or set(c) - {"code", "name"} or not c.get("code") or not c.get("name"):
+            raise ValueError("each category needs a code and a name")
+        code = str(c["code"]).strip().upper()
+        if not code.replace("_", "").isalnum() or len(code) > 30 or code in seen:
+            raise ValueError(f"invalid or duplicate category code {c['code']}")
+        seen.add(code)
+        out.append({"code": code, "name": str(c["name"]).strip()[:100]})
+    return out
+
+
 def _rates(v):
     if not isinstance(v, dict):
         raise ValueError("must map methods to maximum rates")
@@ -277,6 +292,13 @@ CATALOGUE: dict[str, SettingDef] = {d.key: d for d in [
     SettingDef("cash.transfer_threshold", "POLICY", "Cash transfer approval threshold",
                "Transfers above this amount require approval.", _per_currency, None, None, "FR-CSH-005", "Business Owner",
                "Every transfer requires approval."),
+    SettingDef("expense.categories", "POLICY", "Operating expense categories",
+               'Petty-cash expense types, e.g. [{"code": "UTILITIES", "name": "Electricity and water"}, '
+               '{"code": "SUPPLIES", "name": "Office supplies"}].', _expense_categories, None, None, "FR-CSH-006",
+               "Business Owner, Accountant", "Operating expenses cannot be recorded."),
+    SettingDef("expense.approval_threshold", "POLICY", "Expense amount paid without approval",
+               "Expenses above this amount need manager approval before cash leaves the drawer.", _per_currency, None,
+               None, "FR-CSH-006", "Business Owner, Accountant", "Every expense requires approval."),
     SettingDef("cash.opening_confirmation_required", "POLICY", "Second-user confirmation of the opening float",
                "A different user must count and confirm the float before the session can post transactions.", _bool,
                False, "SRS FR-CSH-001: 'if configured' — off until the business owner decides", "FR-CSH-001", "Business Owner"),

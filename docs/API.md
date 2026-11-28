@@ -18,8 +18,9 @@ documentation: `/api/docs` when `EXPOSE_DOCS=true` and not in production (develo
 ## Endpoint groups
 | Group | Paths |
 |---|---|
-| Auth | `/auth/login`, `/auth/logout`, `/auth/me`, `/auth/password/change`, `/auth/sessions`, `/auth/sessions/{id}/revoke`, `/auth/login/mfa`, `/auth/mfa` (+ `/setup`, `/enable`, `/recovery-codes`, `/disable`), `/users/{id}/mfa/reset`; administrators: `/sessions`, `/sessions/{id}/revoke`, `/users/{id}/sessions/revoke` |
+| Auth | `/auth/login`, `/auth/logout`, `/auth/me`, `/auth/password/change`, `/auth/me/language` (PUT), `/auth/sessions`, `/auth/sessions/{id}/revoke`, `/auth/login/mfa`, `/auth/mfa` (+ `/setup`, `/enable`, `/recovery-codes`, `/disable`), `/users/{id}/mfa/reset`; administrators: `/sessions`, `/sessions/{id}/revoke`, `/users/{id}/sessions/revoke` |
 | Users & roles | `/users`, `/users/{id}`, `/users/{id}/status|unlock|reset-password`, `/roles`, `/roles/{id}/permissions`, `/permissions` |
+| Expenses | `/expense-categories`, `/expenses` (POST with Idempotency-Key; GET), `/expenses/{id}/cancel`; report FIN-09 |
 | Re-appraisal | `/contracts/{id}/items/{item_id}/reappraisals` (POST; shown in `/contracts/{id}/renewal-quote` `items`) |
 | Branch | `/branch-profile` (GET; PUT by owner or SYSADMIN with reason) |
 | Approvals | `/approval-requests`, `/approval-requests/{id}`, `/approval-requests/{id}/decision|cancel` (decision returns PENDING with `approvals` / `required_approvals` until enough distinct approvers have approved) |

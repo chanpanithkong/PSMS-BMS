@@ -1,4 +1,5 @@
 "use client";
+import { t as tr } from "@/lib/i18n";
 import Link from "next/link";
 import { useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -27,16 +28,16 @@ export default function Refunds() {
     { header: "Reason", cell: ({ row }) => <span className="line-clamp-1 max-w-xs">{row.original.reason}</span> },
     { header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status} /> },
     { header: "Amount", cell: ({ row }) => <Money value={row.original.amount} currency={row.original.currency} /> },
-    { header: "", id: "act", cell: ({ row }) => row.original.status === "LIABILITY" && can("refund.request") ? <Button size="sm" variant="outline" onClick={() => setAct({ r: row.original, mode: "request" })}>Request refund</Button>
-      : row.original.status === "APPROVED" && can("refund.complete") ? <Button size="sm" onClick={() => setAct({ r: row.original, mode: "complete" })}>Pay refund</Button>
-        : row.original.approval_request_id ? <Link className="text-xs text-primary underline" href={`/approvals/${row.original.approval_request_id}`}>Approval</Link> : null },
+    { header: "", id: "act", cell: ({ row }) => row.original.status === "LIABILITY" && can("refund.request") ? <Button size="sm" variant="outline" onClick={() => setAct({ r: row.original, mode: "request" })}>{tr("Request refund")}</Button>
+      : row.original.status === "APPROVED" && can("refund.complete") ? <Button size="sm" onClick={() => setAct({ r: row.original, mode: "complete" })}>{tr("Pay refund")}</Button>
+        : row.original.approval_request_id ? <Link className="text-xs text-primary underline" href={`/approvals/${row.original.approval_request_id}`}>{tr("Approval")}</Link> : null },
   ];
   return (
     <>
-      <PageHeader title="Reversals and refunds" crumbs={[{ label: "Repayments" }, { label: "Reversals & refunds" }]}
-        description="Reversals outside the original open session create a refund liability. Refunds need approval and cannot exceed the reversed amount or credit (BR-REV-003)." />
+      <PageHeader title={tr("Reversals and refunds")} crumbs={[{ label: "Repayments" }, { label: "Reversals & refunds" }]}
+        description={tr("Reversals outside the original open session create a refund liability. Refunds need approval and cannot exceed the reversed amount or credit (BR-REV-003).")} />
       <Tabs value={status} onValueChange={setStatus} className="mb-3"><TabsList>
-        <TabsTrigger value="LIABILITY,REQUESTED,APPROVED">Open</TabsTrigger><TabsTrigger value="COMPLETED">Completed</TabsTrigger><TabsTrigger value="REJECTED">Rejected</TabsTrigger></TabsList></Tabs>
+        <TabsTrigger value="LIABILITY,REQUESTED,APPROVED">{tr("Open")}</TabsTrigger><TabsTrigger value="COMPLETED">{tr("Completed")}</TabsTrigger><TabsTrigger value="REJECTED">{tr("Rejected")}</TabsTrigger></TabsList></Tabs>
       <DataTable<R> path="/refunds" query={{ status }} columns={cols} refreshKey={tick} />
       <DataTable<{ id: string; receipt_number: string; contract_number: string; amount: string; currency: string; business_date: string; status: string }>
         path="/payments" query={{ status: "REVERSED" }} columns={[{ header: "Reversed payments", accessorKey: "receipt_number" }, { header: "Contract", accessorKey: "contract_number" },
@@ -49,7 +50,7 @@ export default function Refunds() {
         onConfirm={async (reason) => {
           if (act.mode === "request") await api.post("/refunds", { contract_id: act.r.contract_id, amount: act.r.amount, method, reason, liability_id: act.r.id }, newKey());
           else await api.post(`/refunds/${act.r.id}/complete`, { method, cashier_session_id: method === "CASH" ? session?.id : null, reference: reference || null }, newKey());
-          toast.success("Done"); setTick((t) => t + 1);
+          toast.success(tr("Done")); setTick((t) => t + 1);
         }} />}
     </>
   );

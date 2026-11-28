@@ -1,19 +1,21 @@
 "use client";
 /** Reusable building blocks (SRS §10.4): page header, data table, status badges, money, calculation breakdown,
  * confirmation dialog, form field, filter bar, empty/error states, definition list. */
+import { t as tr } from "@/lib/i18n";
 import Link from "next/link";
 import { cloneElement, isValidElement, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { type ColumnDef, flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import { ChevronLeft, ChevronRight, Inbox, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage, type Page } from "@/lib/api";
+import { t, tx } from "@/lib/i18n";
 import { cn, dateFmt, label, money } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Breadcrumbs } from "@/components/shell";
 import { Alert, Badge, Card, Dialog, DialogContent, Input, Label, Skeleton, TBody, TD, TH, THead, TR, Table, Textarea } from "@/components/ui/primitives";
 
 export function PageHeader({ title, description, crumbs, actions, icon: Icon }: { title: string; description?: string; crumbs?: { label: string; href?: string }[]; actions?: React.ReactNode; icon?: React.ComponentType<{ className?: string }> }) {
-  const trail = crumbs && crumbs.length > 1 && crumbs.some((c) => c.href) ? crumbs : null;
+  const trail = crumbs && crumbs.length > 1 && crumbs.some((c) => c.href) ? crumbs.map((c) => ({ ...c, label: t(c.label) })) : null;
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
@@ -21,8 +23,8 @@ export function PageHeader({ title, description, crumbs, actions, icon: Icon }: 
         <div className="flex items-center gap-3">
           {Icon && <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-primary"><Icon className="size-5" /></span>}
           <div className="min-w-0">
-            <h1 className="truncate text-2xl font-semibold tracking-tight">{title}</h1>
-            {description && <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{description}</p>}
+            <h1 className="truncate text-2xl font-semibold tracking-tight">{t(title)}</h1>
+            {description && <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{t(description)}</p>}
           </div>
         </div>
       </div>
@@ -44,7 +46,7 @@ const TONES: Record<string, "success" | "warning" | "danger" | "info" | "default
 
 export function StatusBadge({ status, className }: { status?: string | null; className?: string }) {
   if (!status) return <span className="text-muted-foreground">—</span>;
-  return <Badge tone={TONES[status] ?? "default"} className={className}>{label(status)}</Badge>;
+  return <Badge tone={TONES[status] ?? "default"} className={className}>{t(label(status))}</Badge>;
 }
 
 export function Money({ value, currency, className }: { value?: string | null; currency?: string | null; className?: string }) {
@@ -61,11 +63,11 @@ export function StatCard({ label, value, hint, icon: Icon, href, tone = "default
   const body = (
     <Card className={cn("relative h-full overflow-hidden bg-gradient-to-b from-card to-muted/30 p-4 transition-all", href && "hover:-translate-y-px hover:border-primary/30 hover:shadow-md", className)}>
       <div className="flex items-start justify-between gap-3">
-        <p className="text-[13px] font-medium text-muted-foreground">{label}</p>
+        <p className="text-[13px] font-medium text-muted-foreground">{t(label)}</p>
         {Icon && <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg", ring)}><Icon className="size-4" /></span>}
       </div>
       <div className="mt-2 text-2xl font-semibold tracking-tight tabular">{value}</div>
-      {hint && <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground">{hint}</p>}
+      {hint && <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground">{tx(hint)}</p>}
     </Card>
   );
   return href ? <Link href={href} className="block rounded-xl focus-visible:outline-2 focus-visible:outline-ring">{body}</Link> : body;
@@ -74,7 +76,7 @@ export function StatCard({ label, value, hint, icon: Icon, href, tone = "default
 export function DL({ items, cols = 2 }: { items: [string, React.ReactNode][]; cols?: 1 | 2 | 3 | 4 }) {
   return (
     <dl className={cn("grid gap-x-6 gap-y-3", { 1: "grid-cols-1", 2: "sm:grid-cols-2", 3: "sm:grid-cols-3", 4: "sm:grid-cols-2 lg:grid-cols-4" }[cols])}>
-      {items.map(([k, v]) => <div key={k} className="min-w-0"><dt className="text-xs text-muted-foreground">{k}</dt>
+      {items.map(([k, v]) => <div key={k} className="min-w-0"><dt className="text-xs text-muted-foreground">{t(k)}</dt>
         <dd className="mt-0.5 truncate font-medium">{v ?? "—"}</dd></div>)}
     </dl>
   );
@@ -91,23 +93,23 @@ export function Field({ label: l, error, hint, required, children, htmlFor }: { 
   }
   return (
     <div className="grid gap-1.5">
-      {l && <Label htmlFor={id}>{l}{required && <span className="text-destructive" aria-hidden> *</span>}</Label>}
+      {l && <Label htmlFor={id}>{t(l)}{required && <span className="text-destructive" aria-hidden> *</span>}</Label>}
       {control}
-      {hint && !error && <p id={`${id}-help`} className="text-xs text-muted-foreground">{hint}</p>}
-      {error && <p id={`${id}-help`} className="text-xs text-destructive" role="alert">{error}</p>}
+      {hint && !error && <p id={`${id}-help`} className="text-xs text-muted-foreground">{t(hint)}</p>}
+      {error && <p id={`${id}-help`} className="text-xs text-destructive" role="alert">{t(error)}</p>}
     </div>
   );
 }
 
 export function EmptyState({ title, description, action }: { title: string; description?: string; action?: React.ReactNode }) {
   return <div className="grid place-items-center gap-2 px-6 py-14 text-center">
-    <span className="mb-1 grid size-11 place-items-center rounded-full bg-muted text-muted-foreground"><Inbox className="size-5" /></span><p className="font-medium">{title}</p>
-    {description && <p className="max-w-md text-sm text-muted-foreground">{description}</p>}{action}</div>;
+    <span className="mb-1 grid size-11 place-items-center rounded-full bg-muted text-muted-foreground"><Inbox className="size-5" /></span><p className="font-medium">{t(title)}</p>
+    {description && <p className="max-w-md text-sm text-muted-foreground">{t(description)}</p>}{action}</div>;
 }
 
 export function ErrorState({ error, retry }: { error: unknown; retry?: () => void }) {
-  return <Alert tone="danger" title="Could not load data">{errorMessage(error)}
-    {retry && <div className="mt-2"><Button size="sm" variant="outline" onClick={retry}><RefreshCw /> Retry</Button></div>}</Alert>;
+  return <Alert tone="danger" title={tr("Could not load data")}>{errorMessage(error)}
+    {retry && <div className="mt-2"><Button size="sm" variant="outline" onClick={retry}><RefreshCw /> {tr("Retry")}</Button></div>}</Alert>;
 }
 
 /** Fetch helper with loading/error state. */
@@ -144,10 +146,10 @@ export function DataTable<T>({ path, query, columns, empty, rowHref, pageSize = 
       {error ? <div className="p-4"><ErrorState error={error} retry={reload} /></div> : (
         <Table>
           <THead>{table.getHeaderGroups().map((hg) => <TR key={hg.id} className="hover:bg-transparent">
-            {hg.headers.map((h) => <TH key={h.id}>{h.isPlaceholder ? null : flexRender(h.column.columnDef.header, h.getContext())}</TH>)}</TR>)}</THead>
+            {hg.headers.map((h) => <TH key={h.id}>{h.isPlaceholder ? null : typeof h.column.columnDef.header === "string" ? t(h.column.columnDef.header) : flexRender(h.column.columnDef.header, h.getContext())}</TH>)}</TR>)}</THead>
           <TBody>
             {loading && !data ? Array.from({ length: 5 }).map((_, i) => <TR key={i}>{columns.map((_, j) => <TD key={j}><Skeleton className="h-4 w-full" /></TD>)}</TR>)
-              : table.getRowModel().rows.length === 0 ? <TR className="hover:bg-transparent"><TD colSpan={columns.length}>{empty ?? <EmptyState title="No records found" />}</TD></TR>
+              : table.getRowModel().rows.length === 0 ? <TR className="hover:bg-transparent"><TD colSpan={columns.length}>{empty ?? <EmptyState title={tr("No records found")} />}</TD></TR>
                 : table.getRowModel().rows.map((r) => {
                   const href = rowHref?.(r.original);
                   return <TR key={r.id} className={cn("group", href && "cursor-pointer")}>
@@ -159,9 +161,9 @@ export function DataTable<T>({ path, query, columns, empty, rowHref, pageSize = 
       <div className="flex items-center justify-between border-t bg-muted/20 px-4 py-2.5 text-xs text-muted-foreground">
         <span>{data ? <><b className="font-semibold text-foreground tabular">{data.total.toLocaleString()}</b> record{data.total === 1 ? "" : "s"}</> : " "}{loading && data && <Loader2 className="ml-2 inline size-3 animate-spin" />}</span>
         <div className="flex items-center gap-2">
-          <span>Page {page} of {pages}</span>
-          <Button size="icon" variant="outline" className="size-7" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label="Previous page"><ChevronLeft /></Button>
-          <Button size="icon" variant="outline" className="size-7" disabled={page >= pages} onClick={() => setPage(page + 1)} aria-label="Next page"><ChevronRight /></Button>
+          <span>{t("Page {page} of {pages}", { page, pages })}</span>
+          <Button size="icon" variant="outline" className="size-7" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label={tr("Previous page")}><ChevronLeft /></Button>
+          <Button size="icon" variant="outline" className="size-7" disabled={page >= pages} onClick={() => setPage(page + 1)} aria-label={tr("Next page")}><ChevronRight /></Button>
         </div>
       </div>
     </Card>
@@ -187,19 +189,19 @@ export function QuoteBreakdown({ q, cash }: { q: Quote; cash?: boolean }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <StatusBadge status={q.condition} />{q.days_overdue > 0 && <Badge tone="danger">{q.days_overdue} days overdue</Badge>}
-        {q.is_estimate && <Badge tone="warning">Estimate — future date</Badge>}
-        <span className="text-xs text-muted-foreground">As of {q.as_of} · terms v{q.terms_version} · maturity {q.maturity_date} · grace ends {q.grace_end_date}</span>
+        <StatusBadge status={q.condition} />{q.days_overdue > 0 && <Badge tone="danger">{q.days_overdue} {tr("days overdue")}</Badge>}
+        {q.is_estimate && <Badge tone="warning">{tr("Estimate — future date")}</Badge>}
+        <span className="text-xs text-muted-foreground">{t("As of {as_of} · terms v{v} · maturity {m} · grace ends {g}", { as_of: q.as_of, v: q.terms_version, m: q.maturity_date, g: q.grace_end_date })}</span>
       </div>
       <table className="w-full text-sm"><tbody>
-        {lines.map(([k, v]) => <tr key={k} className="border-b border-dashed"><td className="py-1.5 text-muted-foreground">{k}</td><td className="py-1.5 text-right"><Money value={v} currency={q.currency} /></td></tr>)}
-        <tr className="font-semibold"><td className="py-2">Total payoff</td><td className="py-2 text-right"><Money value={q.total} currency={q.currency} /></td></tr>
+        {lines.map(([k, v]) => <tr key={k} className="border-b border-dashed"><td className="py-1.5 text-muted-foreground">{t(k)}</td><td className="py-1.5 text-right"><Money value={v} currency={q.currency} /></td></tr>)}
+        <tr className="font-semibold"><td className="py-2">{tr("Total payoff")}</td><td className="py-2 text-right"><Money value={q.total} currency={q.currency} /></td></tr>
         {cash && q.cash_rounding_adjustment && !/^-?0(\.0+)?$/.test(q.cash_rounding_adjustment) && <>
-          <tr><td className="text-muted-foreground">Cash rounding line</td><td className="text-right"><Money value={q.cash_rounding_adjustment} currency={q.currency} /></td></tr>
-          <tr className="font-semibold"><td>Cash payable</td><td className="text-right"><Money value={q.cash_payable} currency={q.currency} /></td></tr></>}
-        {!/^0(\.0+)?$/.test(q.credit_held) && <tr><td className="text-muted-foreground">Customer credit held (refundable)</td><td className="text-right"><Money value={q.credit_held} currency={q.currency} /></td></tr>}
+          <tr><td className="text-muted-foreground">{tr("Cash rounding line")}</td><td className="text-right"><Money value={q.cash_rounding_adjustment} currency={q.currency} /></td></tr>
+          <tr className="font-semibold"><td>{tr("Cash payable")}</td><td className="text-right"><Money value={q.cash_payable} currency={q.currency} /></td></tr></>}
+        {!/^0(\.0+)?$/.test(q.credit_held) && <tr><td className="text-muted-foreground">{tr("Customer credit held (refundable)")}</td><td className="text-right"><Money value={q.credit_held} currency={q.currency} /></td></tr>}
       </tbody></table>
-      <details className="rounded-md bg-muted/50 px-3 py-2 text-xs"><summary className="cursor-pointer font-medium">How this was calculated</summary>
+      <details className="rounded-md bg-muted/50 px-3 py-2 text-xs"><summary className="cursor-pointer font-medium">{tr("How this was calculated")}</summary>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">{q.explanation.map((e, i) => <li key={i}>{e}</li>)}</ul></details>
     </div>
   );
@@ -215,16 +217,16 @@ export function ConfirmDialog({ open, onOpenChange, title, amount, lines, effect
   useEffect(() => { if (!open) { setReason(""); setBusy(false); } }, [open]);
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent title={title} description="Review before posting. Posted records cannot be edited or deleted; corrections require an approved reversal.">
-        {amount && <div className="rounded-lg bg-muted px-4 py-3"><p className="text-xs text-muted-foreground">Amount</p><p className="text-2xl font-semibold tabular">{amount}</p></div>}
+      <DialogContent title={title} description={t("Review before posting. Posted records cannot be edited or deleted; corrections require an approved reversal.")}>
+        {amount && <div className="rounded-lg bg-muted px-4 py-3"><p className="text-xs text-muted-foreground">{tr("Amount")}</p><p className="text-2xl font-semibold tabular">{amount}</p></div>}
         {lines && <DL cols={1} items={lines} />}
-        {effect && <Alert tone="info" title="Effect">{effect}</Alert>}
+        {effect && <Alert tone="info" title={t("Effect")}>{tx(effect)}</Alert>}
         {requireReason && <Field label={requireReason} required><Textarea value={reason} onChange={(e) => setReason(e.target.value)} /></Field>}
         <div className="flex justify-end gap-2">
-          <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>{tr("Cancel")}</Button>
           <Button variant={destructive ? "destructive" : "default"} disabled={busy || (!!requireReason && reason.trim().length < 3)}
             onClick={async () => { setBusy(true); try { await onConfirm(reason); onOpenChange(false); } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(false); } }}>
-            {busy && <Loader2 className="animate-spin" />}{confirmLabel}</Button>
+            {busy && <Loader2 className="animate-spin" />}{t(confirmLabel)}</Button>
         </div>
       </DialogContent>
     </Dialog>
@@ -241,9 +243,9 @@ export function ReasonDialog({ open, onOpenChange, title, description, onSubmit,
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={title} description={description}>
         <Field label={fieldLabel} required><Textarea autoFocus value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
-        <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+        <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => onOpenChange(false)}>{tr("Cancel")}</Button>
           <Button disabled={busy || reason.trim().length < 3} onClick={async () => { setBusy(true); try { await onSubmit(reason); setReason(""); onOpenChange(false); } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(false); } }}>
-            {busy && <Loader2 className="animate-spin" />}{submitLabel}</Button></div>
+            {busy && <Loader2 className="animate-spin" />}{t(submitLabel)}</Button></div>
       </DialogContent>
     </Dialog>
   );
@@ -262,7 +264,7 @@ export function Section({ title, description, actions, children, className, flus
   return (
     <Card className={cn("overflow-hidden", className)}>
       <div className="flex flex-wrap items-start justify-between gap-2 px-5 pt-4 pb-3">
-        <div className="min-w-0"><h2 className="text-[15px] font-semibold tracking-tight">{title}</h2>{description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}</div>{actions}
+        <div className="min-w-0"><h2 className="text-[15px] font-semibold tracking-tight">{t(title)}</h2>{description && <p className="mt-0.5 text-xs text-muted-foreground">{t(description)}</p>}</div>{actions}
       </div>
       <div className={cn(flush ? "border-t" : "px-5 pb-5")}>{children}</div>
     </Card>

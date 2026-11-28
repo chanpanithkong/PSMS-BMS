@@ -24,6 +24,7 @@ DEFAULT_PATTERNS = {
     "release": "RL-{BR}-{YYYY}-{SEQ:6}",
     "session": "CS-{BR}-{YYYY}-{SEQ:5}",
     "transfer": "TR-{BR}-{YYYY}-{SEQ:5}",
+    "expense": "EX-{BR}-{YYYY}-{SEQ:5}",
     "approval": "AP-{BR}-{YYYY}-{SEQ:6}",
     "document": "DOC-{BR}-{YYYY}-{SEQ:7}",
     "count": "SC-{BR}-{YYYY}-{SEQ:4}",

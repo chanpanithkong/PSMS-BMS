@@ -1,4 +1,5 @@
 "use client";
+import { t as tr } from "@/lib/i18n";
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
@@ -75,30 +76,30 @@ function Form() {
 
   return (
     <>
-      <PageHeader title="Register and appraise item" crumbs={[{ label: "Pawn items", href: "/items" }, { label: "Register" }]}
-        description="Category attributes, condition, photographs and valuation are required before a contract can be activated (BR-ITM-001, BR-ITM-003)." />
+      <PageHeader title={tr("Register and appraise item")} crumbs={[{ label: "Pawn items", href: "/items" }, { label: "Register" }]}
+        description={tr("Category attributes, condition, photographs and valuation are required before a contract can be activated (BR-ITM-001, BR-ITM-003).")} />
       <div className="grid gap-4 xl:grid-cols-3">
         <div className="space-y-4 xl:col-span-2">
-          <Section title="Pledging customer">
+          <Section title={tr("Pledging customer")}>
             {customer ? <div className="flex items-center justify-between rounded-md border px-3 py-2"><span><b>{customer.full_name_en}</b> · {customer.customer_number}</span>
-              <Button size="sm" variant="ghost" onClick={() => setCustomer(null)}>Change</Button></div> : (
-              <Field label="Find customer" error={errors.customer_id}>
-                <Input value={custQ} onChange={(e) => setCustQ(e.target.value)} placeholder="Name, number or phone" />
+              <Button size="sm" variant="ghost" onClick={() => setCustomer(null)}>{tr("Change")}</Button></div> : (
+              <Field label={tr("Find customer")} error={errors.customer_id}>
+                <Input value={custQ} onChange={(e) => setCustQ(e.target.value)} placeholder={tr("Name, number or phone")} />
                 {custResults.length > 0 && <ul className="mt-1 rounded-md border">{custResults.map((c) => <li key={c.id}><button className="w-full cursor-pointer px-3 py-2 text-left text-sm hover:bg-accent" onClick={() => { setCustomer(c); setCustResults([]); }}>{c.full_name_en} · {c.customer_number}</button></li>)}</ul>}
               </Field>)}
           </Section>
-          <Section title="Item details">
+          <Section title={tr("Item details")}>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Category" required error={errors.category_id}><NativeSelect value={v.category_id} onChange={(e) => { setV({ ...v, category_id: e.target.value }); setAttrs({}); setChecklist({}); }}>
-                <option value="">Choose…</option>{cats?.map((c) => <option key={c.id} value={c.id}>{c.name_en}{c.is_illustrative ? " (illustrative)" : ""}</option>)}</NativeSelect></Field>
-              <Field label="Quantity"><Input inputMode="numeric" value={v.quantity} onChange={set("quantity")} /></Field>
-              <div className="sm:col-span-2"><Field label="Description" required error={errors.description}><Textarea rows={2} value={v.description} onChange={set("description")} /></Field></div>
-              <Field label="Brand"><Input value={v.brand} onChange={set("brand")} /></Field>
-              <Field label="Model"><Input value={v.model} onChange={set("model")} /></Field>
-              <Field label="Serial number / IMEI" hint="Duplicates on other items require a reason (BR-ITM-002)"><Input value={v.serial_number} onChange={set("serial_number")} /></Field>
-              <Field label="Identifying marks"><Input value={v.identifying_marks} onChange={set("identifying_marks")} /></Field>
+              <Field label={tr("Category")} required error={errors.category_id}><NativeSelect value={v.category_id} onChange={(e) => { setV({ ...v, category_id: e.target.value }); setAttrs({}); setChecklist({}); }}>
+                <option value="">{tr("Choose…")}</option>{cats?.map((c) => <option key={c.id} value={c.id}>{c.name_en}{c.is_illustrative ? " (illustrative)" : ""}</option>)}</NativeSelect></Field>
+              <Field label={tr("Quantity")}><Input inputMode="numeric" value={v.quantity} onChange={set("quantity")} /></Field>
+              <div className="sm:col-span-2"><Field label={tr("Description")} required error={errors.description}><Textarea rows={2} value={v.description} onChange={set("description")} /></Field></div>
+              <Field label={tr("Brand")}><Input value={v.brand} onChange={set("brand")} /></Field>
+              <Field label={tr("Model")}><Input value={v.model} onChange={set("model")} /></Field>
+              <Field label={tr("Serial number / IMEI")} hint={tr("Duplicates on other items require a reason (BR-ITM-002)")}><Input value={v.serial_number} onChange={set("serial_number")} /></Field>
+              <Field label={tr("Identifying marks")}><Input value={v.identifying_marks} onChange={set("identifying_marks")} /></Field>
             </div>
-            {cats && cats.length === 0 && <Alert tone="warning" className="mt-3">No item categories are configured. A manager must create categories under Settings → Item categories.</Alert>}
+            {cats && cats.length === 0 && <Alert tone="warning" className="mt-3">{tr("No item categories are configured. A manager must create categories under Settings → Item categories.")}</Alert>}
             {cat && cat.attribute_schema.length > 0 && <div className="mt-4 grid gap-4 border-t pt-4 sm:grid-cols-3">
               {cat.attribute_schema.map((a) => <Field key={a.key} label={`${a.label}${a.unit ? ` (${a.unit})` : ""}`} required={a.required} error={errors[`attributes.${a.key}`]}>
                 {a.type === "select" ? <NativeSelect value={String(attrs[a.key] ?? "")} onChange={(e) => setAttrs({ ...attrs, [a.key]: e.target.value })}><option value="">—</option>{a.options.map((o) => <option key={o}>{o}</option>)}</NativeSelect>
@@ -106,34 +107,34 @@ function Form() {
                     : <Input inputMode={a.type === "number" ? "decimal" : "text"} value={String(attrs[a.key] ?? "")} onChange={(e) => setAttrs({ ...attrs, [a.key]: e.target.value })} />}
               </Field>)}</div>}
           </Section>
-          <Section title="Condition">
+          <Section title={tr("Condition")}>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Condition grade" required><NativeSelect value={v.condition_grade} onChange={set("condition_grade")}>{GRADES.map((g) => <option key={g}>{g}</option>)}</NativeSelect></Field>
-              <Field label="Accessories included"><Input value={v.accessories} onChange={set("accessories")} /></Field>
-              <div className="sm:col-span-2"><Field label="Defects and condition notes"><Textarea rows={2} value={v.condition_notes} onChange={set("condition_notes")} /></Field></div>
+              <Field label={tr("Condition grade")} required><NativeSelect value={v.condition_grade} onChange={set("condition_grade")}>{GRADES.map((g) => <option key={g}>{g}</option>)}</NativeSelect></Field>
+              <Field label={tr("Accessories included")}><Input value={v.accessories} onChange={set("accessories")} /></Field>
+              <div className="sm:col-span-2"><Field label={tr("Defects and condition notes")}><Textarea rows={2} value={v.condition_notes} onChange={set("condition_notes")} /></Field></div>
             </div>
             {cat && cat.condition_checklist.length > 0 && <div className="mt-3 flex flex-wrap gap-4">{cat.condition_checklist.map((c) =>
               <label key={c} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!checklist[c]} onChange={(e) => setChecklist({ ...checklist, [c]: e.target.checked })} /> {c}</label>)}</div>}
           </Section>
         </div>
         <div className="space-y-4">
-          <Section title="Valuation" description="Collateral value above market value requires manager approval (FR-ITM-007).">
+          <Section title={tr("Valuation")} description={tr("Collateral value above market value requires manager approval (FR-ITM-007).")}>
             <div className="space-y-3">
-              <Field label="Currency"><NativeSelect value={v.currency} onChange={set("currency")}>{(runtime?.currencies.length ? runtime.currencies : [v.currency]).map((c) => <option key={c}>{c}</option>)}</NativeSelect></Field>
-              <Field label="Estimated market value" required error={errors.market_value}><MoneyInput value={v.market_value} onChange={(x) => setV({ ...v, market_value: x })} currency={v.currency} /></Field>
-              <Field label="Collateral (assessed) value" required error={errors.assessed_value}><MoneyInput value={v.assessed_value} onChange={(x) => setV({ ...v, assessed_value: x })} currency={v.currency} /></Field>
-              <Field label="Valuation basis" required error={errors.valuation_basis} hint="e.g. 12.5 g × reference price, comparable sale"><Textarea rows={2} value={v.valuation_basis} onChange={set("valuation_basis")} /></Field>
+              <Field label={tr("Currency")}><NativeSelect value={v.currency} onChange={set("currency")}>{(runtime?.currencies.length ? runtime.currencies : [v.currency]).map((c) => <option key={c}>{c}</option>)}</NativeSelect></Field>
+              <Field label={tr("Estimated market value")} required error={errors.market_value}><MoneyInput value={v.market_value} onChange={(x) => setV({ ...v, market_value: x })} currency={v.currency} /></Field>
+              <Field label={tr("Collateral (assessed) value")} required error={errors.assessed_value}><MoneyInput value={v.assessed_value} onChange={(x) => setV({ ...v, assessed_value: x })} currency={v.currency} /></Field>
+              <Field label={tr("Valuation basis")} required error={errors.valuation_basis} hint={tr("e.g. 12.5 g × reference price, comparable sale")}><Textarea rows={2} value={v.valuation_basis} onChange={set("valuation_basis")} /></Field>
             </div>
           </Section>
-          <Section title="Intake photographs" description={cat ? `Minimum ${cat.min_photos} for this category` : "JPEG or PNG"}>
-            <input type="file" accept="image/jpeg,image/png" capture="environment" multiple onChange={(e) => setPhotos(Array.from(e.target.files ?? []))} aria-label="Photos" className="text-sm" />
-            {photos.length > 0 && <p className="mt-2 text-xs text-muted-foreground">{photos.length} photo(s) selected</p>}
+          <Section title={tr("Intake photographs")} description={cat ? `Minimum ${cat.min_photos} for this category` : "JPEG or PNG"}>
+            <input type="file" accept="image/jpeg,image/png" capture="environment" multiple onChange={(e) => setPhotos(Array.from(e.target.files ?? []))} aria-label={tr("Photos")} className="text-sm" />
+            {photos.length > 0 && <p className="mt-2 text-xs text-muted-foreground">{photos.length} {tr("photo(s) selected")}</p>}
             {errors.photos && <p className="mt-2 text-xs text-destructive">{errors.photos}</p>}
           </Section>
-          {serialDup && <Card className="border-warning/50 p-4"><p className="font-semibold">Serial number already recorded</p>
-            <p className="text-sm text-muted-foreground">Found on: {serialDup.join(", ")}. Confirm with a reason to continue.</p>
-            <Field label="Reason" required><Textarea value={dupReason} onChange={(e) => setDupReason(e.target.value)} /></Field></Card>}
-          <Card className="p-4"><Button className="w-full" onClick={submit} disabled={busy || (!!serialDup && dupReason.trim().length < 3)}>{busy && <Loader2 className="animate-spin" />} Save item</Button></Card>
+          {serialDup && <Card className="border-warning/50 p-4"><p className="font-semibold">{tr("Serial number already recorded")}</p>
+            <p className="text-sm text-muted-foreground">{tr("Found on:")} {serialDup.join(", ")}{tr(". Confirm with a reason to continue.")}</p>
+            <Field label={tr("Reason")} required><Textarea value={dupReason} onChange={(e) => setDupReason(e.target.value)} /></Field></Card>}
+          <Card className="p-4"><Button className="w-full" onClick={submit} disabled={busy || (!!serialDup && dupReason.trim().length < 3)}>{busy && <Loader2 className="animate-spin" />} {tr("Save item")}</Button></Card>
         </div>
       </div>
     </>

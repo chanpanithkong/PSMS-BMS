@@ -1,4 +1,5 @@
 "use client";
+import { t as tr } from "@/lib/i18n";
 import Link from "next/link";
 import { use, useState } from "react";
 import { Printer, Undo2 } from "lucide-react";
@@ -32,27 +33,27 @@ export default function PaymentDetail({ params }: { params: Promise<{ id: string
         description={`${p.payment_type} on ${p.business_date} by ${p.cashier}`}
         actions={<>
           <StatusBadge status={p.status} className="text-sm" />
-          {docs?.items[0] && <Button size="sm" variant="outline" onClick={() => openFile(`/documents/${docs.items[0].id}/pdf`).catch((e) => toast.error(errorMessage(e)))}><Printer /> Receipt</Button>}
-          {p.status === "POSTED" && can("payment.reverse.request") && !p.reversal_pending && <Button size="sm" variant="destructive" onClick={() => setOpen(true)}><Undo2 /> Request reversal</Button>}
+          {docs?.items[0] && <Button size="sm" variant="outline" onClick={() => openFile(`/documents/${docs.items[0].id}/pdf`).catch((e) => toast.error(errorMessage(e)))}><Printer /> {tr("Receipt")}</Button>}
+          {p.status === "POSTED" && can("payment.reverse.request") && !p.reversal_pending && <Button size="sm" variant="destructive" onClick={() => setOpen(true)}><Undo2 /> {tr("Request reversal")}</Button>}
         </>} />
-      {p.reversal_pending && <Alert tone="warning" className="mb-4">A reversal request is awaiting approval by a manager or owner.</Alert>}
-      {p.reversal && <Alert tone="danger" className="mb-4" title="Reversed">On {p.reversal.reversed_at.slice(0, 10)}: {p.reversal.reason}. The original record is retained; allocations were cancelled and balances recalculated.</Alert>}
+      {p.reversal_pending && <Alert tone="warning" className="mb-4">{tr("A reversal request is awaiting approval by a manager or owner.")}</Alert>}
+      {p.reversal && <Alert tone="danger" className="mb-4" title={tr("Reversed")}>{tr("On")} {p.reversal.reversed_at.slice(0, 10)}: {p.reversal.reason}{tr(". The original record is retained; allocations were cancelled and balances recalculated.")}</Alert>}
       <div className="grid gap-4 lg:grid-cols-2">
-        <Section title="Payment"><DL cols={2} items={[["Contract", <Link key="c" className="text-primary hover:underline" href={`/contracts/${p.contract_id}`}>{p.contract_number}</Link>],
+        <Section title={tr("Payment")}><DL cols={2} items={[["Contract", <Link key="c" className="text-primary hover:underline" href={`/contracts/${p.contract_id}`}>{p.contract_number}</Link>],
           ["Ticket", p.ticket_number], ["Customer", <Link key="cu" className="text-primary hover:underline" href={`/customers/${p.customer.id}`}>{p.customer.full_name_en}</Link>],
           ["Amount", <Money key="a" value={p.amount} currency={p.currency} />], ["Method", p.method], ["Reference", p.reference], ["Received", new Date(p.received_at).toLocaleString()],
           ["Interest paid to", p.interest_paid_to], ["Cash rounding", <Money key="r" value={p.cash_rounding} currency={p.currency} />], ["Contract status now", p.contract_status]]} /></Section>
-        <Section title="Allocation"><Table><THead><TR><TH>Component</TH><TH>Period</TH><TH>Status</TH><TH className="text-right">Amount</TH></TR></THead>
+        <Section title={tr("Allocation")}><Table><THead><TR><TH>{tr("Component")}</TH><TH>{tr("Period")}</TH><TH>{tr("Status")}</TH><TH className="text-right">{tr("Amount")}</TH></TR></THead>
           <TBody>{p.allocations.map((a, i) => <TR key={i}><TD>{a.component}</TD><TD className="text-xs">{a.period_from ? `${a.period_from} → ${a.period_to}` : "—"}</TD><TD><StatusBadge status={a.status} /></TD><TD className="text-right"><Money value={a.amount} currency={p.currency} /></TD></TR>)}</TBody></Table>
-          {p.balances_after && <><p className="mt-4 mb-1 text-xs font-medium text-muted-foreground">Balances after posting</p>
+          {p.balances_after && <><p className="mt-4 mb-1 text-xs font-medium text-muted-foreground">{tr("Balances after posting")}</p>
             <DL cols={2} items={Object.entries(p.balances_after).map(([k, v]) => [k, <Money key={k} value={v} currency={p.currency} />])} /></>}
         </Section>
       </div>
-      <ConfirmDialog open={open} onOpenChange={setOpen} title="Request payment reversal" destructive confirmLabel="Send for approval" requireReason="Reason for reversal"
+      <ConfirmDialog open={open} onOpenChange={setOpen} title={tr("Request payment reversal")} destructive confirmLabel={tr("Send for approval")} requireReason="Reason for reversal"
         amount={<Money value={p.amount} currency={p.currency} />}
         lines={[["Receipt", p.receipt_number], ["Contract", p.contract_number], ...(p.contract_status === "REDEEMED" ? [["Incident note (items released — owner approval required)", <Field key="n" label=""><Textarea value={note} onChange={(e) => setNote(e.target.value)} /></Field>] as [string, React.ReactNode]] : [])]}
-        effect="A different authorised user must approve. On approval the allocations are cancelled, charges posted by this payment are reversed, interest accrues again from the previous settlement date, and cash is returned in the original session or recorded as a refund liability."
-        onConfirm={async (reason) => { await api.post(`/payments/${id}/reversal-requests`, { reason, incident_note: note || null }, newKey()); toast.success("Reversal request sent"); reload(); }} />
+        effect={tr("A different authorised user must approve. On approval the allocations are cancelled, charges posted by this payment are reversed, interest accrues again from the previous settlement date, and cash is returned in the original session or recorded as a refund liability.")}
+        onConfirm={async (reason) => { await api.post(`/payments/${id}/reversal-requests`, { reason, incident_note: note || null }, newKey()); toast.success(tr("Reversal request sent")); reload(); }} />
     </>
   );
 }

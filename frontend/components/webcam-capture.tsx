@@ -1,6 +1,7 @@
 "use client";
 /** Webcam photo capture (FR-CUS-010 AC1: uses the browser camera permission). Produces a JPEG; nothing leaves the
  *  browser until the user chooses "Use photo". The camera is released when the dialog closes. */
+import { t as tr } from "@/lib/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, RotateCcw, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -53,19 +54,19 @@ export function WebcamCapture({ open, onOpenChange, onCapture, title = "Take pho
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!busy) { if (!o) setShot(null); onOpenChange(o); } }}>
-      <DialogContent title={title} description="The browser asks for camera permission. Make sure the customer agrees to the photograph.">
+      <DialogContent title={title} description={tr("The browser asks for camera permission. Make sure the customer agrees to the photograph.")}>
         {problem && <Alert tone="warning">{problem}</Alert>}
         <div className="overflow-hidden rounded-md border bg-black">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {shot ? <img src={shot.url} alt="Captured photo" className="aspect-[4/3] w-full object-contain" />
-            : <video ref={video} playsInline muted className="aspect-[4/3] w-full object-contain" aria-label="Camera preview" />}
+          {shot ? <img src={shot.url} alt={tr("Captured photo")} className="aspect-[4/3] w-full object-contain" />
+            : <video ref={video} playsInline muted className="aspect-[4/3] w-full object-contain" aria-label={tr("Camera preview")} />}
         </div>
         <div className="flex flex-wrap justify-between gap-2">
-          <label className="inline-flex cursor-pointer items-center gap-1.5 text-sm text-primary hover:underline"><Upload className="size-4" /> Upload a photo instead
+          <label className="inline-flex cursor-pointer items-center gap-1.5 text-sm text-primary hover:underline"><Upload className="size-4" /> {tr("Upload a photo instead")}
             <input type="file" accept="image/jpeg,image/png" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) void use(f, f.name); }} /></label>
-          {shot ? <div className="flex gap-2"><Button variant="outline" disabled={busy} onClick={retake}><RotateCcw /> Retake</Button>
-            <Button disabled={busy} onClick={() => use(shot.blob, "customer-photo.jpg")}>Use photo</Button></div>
-            : <Button disabled={!!problem || busy} onClick={capture}><Camera /> Capture</Button>}
+          {shot ? <div className="flex gap-2"><Button variant="outline" disabled={busy} onClick={retake}><RotateCcw /> {tr("Retake")}</Button>
+            <Button disabled={busy} onClick={() => use(shot.blob, "customer-photo.jpg")}>{tr("Use photo")}</Button></div>
+            : <Button disabled={!!problem || busy} onClick={capture}><Camera /> {tr("Capture")}</Button>}
         </div>
       </DialogContent>
     </Dialog>

@@ -1,4 +1,5 @@
 "use client";
+import { t as tr } from "@/lib/i18n";
 import Link from "next/link";
 import { useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -29,17 +30,17 @@ export default function Payments() {
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   return (
     <>
-      <PageHeader title="Payment history" crumbs={[{ label: "Repayments" }, { label: "Payment history" }]} description="Posted payments are never edited or deleted. Reversed payments remain visible."
-        actions={can("payment.record") && <Button asChild><Link href="/payments/take"><HandCoins /> Take repayment</Link></Button>} />
+      <PageHeader title={tr("Payment history")} crumbs={[{ label: "Repayments" }, { label: "Payment history" }]} description={tr("Posted payments are never edited or deleted. Reversed payments remain visible.")}
+        actions={can("payment.record") && <Button asChild><Link href="/payments/take"><HandCoins /> {tr("Take repayment")}</Link></Button>} />
       <DataTable<P> path="/payments" query={query} columns={cols} rowHref={(r) => `/payments/${r.id}`}
         toolbar={<form className="flex w-full flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); setQuery(Object.fromEntries(Object.entries(f).filter(([, v]) => v))); }}>
-          <Input className="w-48" placeholder="Receipt or reference" value={f.q} onChange={set("q")} aria-label="Receipt or reference" />
-          <Input type="date" className="w-40" value={f.date_from} onChange={set("date_from")} aria-label="From" />
-          <Input type="date" className="w-40" value={f.date_to} onChange={set("date_to")} aria-label="To" />
-          <NativeSelect className="w-40" value={f.method} onChange={set("method")} aria-label="Method"><option value="">Any method</option>{["CASH", "BANK_TRANSFER", "MOBILE_WALLET", "CARD", "OTHER"].map((m) => <option key={m}>{m}</option>)}</NativeSelect>
-          <NativeSelect className="w-36" value={f.payment_type} onChange={set("payment_type")} aria-label="Type"><option value="">Any type</option>{["REPAYMENT", "RENEWAL", "REDEMPTION"].map((m) => <option key={m}>{m}</option>)}</NativeSelect>
-          <NativeSelect className="w-32" value={f.status} onChange={set("status")} aria-label="Status"><option value="">Any status</option><option>POSTED</option><option>REVERSED</option></NativeSelect>
-          <Button variant="secondary">Filter</Button></form>} />
+          <Input className="w-48" placeholder={tr("Receipt or reference")} value={f.q} onChange={set("q")} aria-label={tr("Receipt or reference")} />
+          <Input type="date" className="w-40" value={f.date_from} onChange={set("date_from")} aria-label={tr("From")} />
+          <Input type="date" className="w-40" value={f.date_to} onChange={set("date_to")} aria-label={tr("To")} />
+          <NativeSelect className="w-40" value={f.method} onChange={set("method")} aria-label={tr("Method")}><option value="">{tr("Any method")}</option>{["CASH", "BANK_TRANSFER", "MOBILE_WALLET", "CARD", "OTHER"].map((m) => <option key={m}>{m}</option>)}</NativeSelect>
+          <NativeSelect className="w-36" value={f.payment_type} onChange={set("payment_type")} aria-label={tr("Type")}><option value="">{tr("Any type")}</option>{["REPAYMENT", "RENEWAL", "REDEMPTION"].map((m) => <option key={m}>{m}</option>)}</NativeSelect>
+          <NativeSelect className="w-32" value={f.status} onChange={set("status")} aria-label={tr("Status")}><option value="">{tr("Any status")}</option><option>POSTED</option><option>REVERSED</option></NativeSelect>
+          <Button variant="secondary">{tr("Filter")}</Button></form>} />
     </>
   );
 }

@@ -54,6 +54,7 @@ export const NAV: NavSection[] = [
     { href: "/payments", label: "Payments", icon: Receipt, perms: ["payment.view"] },
     { href: "/payments/refunds", label: "Reversals & refunds", icon: Undo2, perms: ["payment.view"] },
     { href: "/cashier/transfers", label: "Cash transfers", icon: Coins, perms: ["cash.transfer.request", "cash.view"] },
+    { href: "/cashier/expenses", label: "Operating expenses", icon: Receipt, perms: ["expense.record", "expense.approve", "cash.view"] },
     { href: "/cashier/sessions", label: "Cash sessions", icon: Landmark, perms: ["cash.view", "cash.session.view"] },
     { href: "/cashier/reconciliation", label: "Reconciliation", icon: Percent, perms: ["cash.view"] },
     { href: "/reports", label: "Reports", icon: BarChart3, perms: ["report.contracts", "report.finance", "report.custody", "report.cash", "audit.view"] },

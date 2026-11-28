@@ -1,4 +1,5 @@
 "use client";
+import { t as tr } from "@/lib/i18n";
 import Link from "next/link";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -49,20 +50,20 @@ function Renew() {
 
   return (
     <>
-      <PageHeader title="Renewal processing" crumbs={[{ label: "Renewals" }, { label: "Renewal processing" }]}
-        description="Renewal settles the charges required by the renewal rule, creates a new term version and extends maturity. Original terms are preserved." />
+      <PageHeader title={tr("Renewal processing")} crumbs={[{ label: "Renewals" }, { label: "Renewal processing" }]}
+        description={tr("Renewal settles the charges required by the renewal rule, creates a new term version and extends maturity. Original terms are preserved.")} />
       <div className="grid gap-4 xl:grid-cols-5">
         <div className="space-y-4 xl:col-span-3">
-          <Section title="Find contract"><ContractLookup onFound={(x) => { setC(x); setResult(null); key.current = newKey(); }} initialId={sp.get("contract")} />{c && <div className="mt-3"><ContractCard c={c} /></div>}</Section>
-          {rq && <Section title="Eligibility (BR-REN-001)">
-            {rq.eligibility.failing.length > 0 ? <RuleList items={rq.eligibility.failing.map((f) => ({ ...f, ok: false }))} /> : <p className="text-sm text-success">All eligibility rules are met.</p>}
+          <Section title={tr("Find contract")}><ContractLookup onFound={(x) => { setC(x); setResult(null); key.current = newKey(); }} initialId={sp.get("contract")} />{c && <div className="mt-3"><ContractCard c={c} /></div>}</Section>
+          {rq && <Section title={tr("Eligibility (BR-REN-001)")}>
+            {rq.eligibility.failing.length > 0 ? <RuleList items={rq.eligibility.failing.map((f) => ({ ...f, ok: false }))} /> : <p className="text-sm text-success">{tr("All eligibility rules are met.")}</p>}
             {rq.eligibility.approval_required.length > 0 && <Alert tone="warning" className="mt-3" title={rq.approved_exception ? "Approved exception on file" : "Approval required"}>
               <RuleList items={rq.eligibility.approval_required} />
-              {!rq.approved_exception && <Button size="sm" variant="outline" className="mt-2" onClick={() => setAskApproval(true)}>Request manager approval</Button>}</Alert>}
+              {!rq.approved_exception && <Button size="sm" variant="outline" className="mt-2" onClick={() => setAskApproval(true)}>{tr("Request manager approval")}</Button>}</Alert>}
           </Section>}
           {c && rq?.items && rq.items.length > 0 && !result && <ReappraisalSection contractId={c.id} items={rq.items} required={!!rq.eligibility.reappraisal_required}
             canAppraise={can("item.create")} onSaved={() => setTick((t) => t + 1)} />}
-          {rq?.amount && <Section title="Renewal quote">
+          {rq?.amount && <Section title={tr("Renewal quote")}>
             <DL cols={3} items={[...Object.entries(rq.required ?? {}).map(([k, v]) => [`${k.toLowerCase()} due`, <Money key={k} value={v} currency={cur} />] as [string, React.ReactNode]),
               ...(rq.renewal_fees ?? []).map((f) => [`Renewal fee ${f.fee_code}`, <Money key={f.fee_code} value={f.amount} currency={cur} />] as [string, React.ReactNode]),
               ["Principal reduction", <Money key="r" value={rq.principal_reduction} currency={cur} />], ["Capitalised interest", <Money key="ci" value={rq.capitalised_interest} currency={cur} />],
@@ -72,35 +73,35 @@ function Renew() {
           </Section>}
         </div>
         <div className="space-y-4 xl:col-span-2">
-          {rq?.amount && !result && <Section title="Options and payment">
+          {rq?.amount && !result && <Section title={tr("Options and payment")}>
             <div className="space-y-3">
-              {rq.principal_reduction_allowed && <Field label="Optional principal reduction" hint="Allowed by the renewal rule"><MoneyInput value={reduction} onChange={setReduction} currency={cur} /></Field>}
-              {rq.capitalisation_available ? <Label className="flex items-center gap-2"><Checkbox checked={capitalise} onCheckedChange={(v) => setCapitalise(!!v)} /> Capitalise unpaid interest (M5)</Label>
-                : <p className="text-xs text-muted-foreground">Capitalisation of unpaid interest is not permitted (BR-INT-004).</p>}
+              {rq.principal_reduction_allowed && <Field label={tr("Optional principal reduction")} hint={tr("Allowed by the renewal rule")}><MoneyInput value={reduction} onChange={setReduction} currency={cur} /></Field>}
+              {rq.capitalisation_available ? <Label className="flex items-center gap-2"><Checkbox checked={capitalise} onCheckedChange={(v) => setCapitalise(!!v)} /> {tr("Capitalise unpaid interest (M5)")}</Label>
+                : <p className="text-xs text-muted-foreground">{tr("Capitalisation of unpaid interest is not permitted (BR-INT-004).")}</p>}
               <MethodPicker method={method} setMethod={setMethod} reference={reference} setReference={setReference} session={session} currency={cur} />
-              <Button className="w-full" disabled={!can("renewal.record") || blocked || (method === "CASH" && !session)} onClick={() => setConfirm(true)}>Review renewal</Button>
-              {!can("renewal.record") && <p className="text-xs text-muted-foreground">Quotes only — your role cannot post renewals.</p>}
+              <Button className="w-full" disabled={!can("renewal.record") || blocked || (method === "CASH" && !session)} onClick={() => setConfirm(true)}>{tr("Review renewal")}</Button>
+              {!can("renewal.record") && <p className="text-xs text-muted-foreground">{tr("Quotes only — your role cannot post renewals.")}</p>}
             </div>
           </Section>}
-          {result && <Section title="Renewal posted"><div className="mb-2 flex items-center gap-2 text-success"><CheckCircle2 /> <b>Ticket {result.ticket_number}</b></div>
+          {result && <Section title={tr("Renewal posted")}><div className="mb-2 flex items-center gap-2 text-success"><CheckCircle2 /> <b>{tr("Ticket")} {result.ticket_number}</b></div>
             <DL cols={1} items={[["Previous maturity", result.previous_maturity], ["New maturity", result.new_maturity_date], ["Principal", <Money key="p" value={result.new_principal} currency={cur} />], ["Receipt", result.receipt_number]]} />
             <div className="mt-3 flex gap-2"><Button variant="outline" onClick={async () => {
               const d = await api.get<{ items: { id: string }[] }>("/documents", { entity_id: result.renewal_id, page_size: 1 });
-              if (d.items[0]) openFile(`/documents/${d.items[0].id}/pdf`); else toast.info("The renewal agreement is being generated; try again shortly.");
-            }}>Renewal agreement</Button><Button asChild variant="ghost"><Link href={`/contracts/${c!.id}`}>Open contract</Link></Button></div></Section>}
+              if (d.items[0]) openFile(`/documents/${d.items[0].id}/pdf`); else toast.info(tr("The renewal agreement is being generated; try again shortly."));
+            }}>{tr("Renewal agreement")}</Button><Button asChild variant="ghost"><Link href={`/contracts/${c!.id}`}>{tr("Open contract")}</Link></Button></div></Section>}
         </div>
       </div>
-      {c && rq?.amount && <ConfirmDialog open={confirm} onOpenChange={setConfirm} title="Confirm renewal" amount={<Money value={payable} currency={cur} />}
+      {c && rq?.amount && <ConfirmDialog open={confirm} onOpenChange={setConfirm} title={tr("Confirm renewal")} amount={<Money value={payable} currency={cur} />}
         lines={[["Contract", c.contract_number], ["New maturity", rq.new_maturity_date], ["New principal", <Money key="p" value={rq.new_principal} currency={cur} />], ["Method", method]]}
-        effect="Posts charges to today, the renewal fee and any principal reduction, creates terms version and a renewal record, and issues the updated ticket with a renewal suffix."
+        effect={tr("Posts charges to today, the renewal fee and any principal reduction, creates terms version and a renewal record, and issues the updated ticket with a renewal suffix.")}
         onConfirm={async () => {
           try {
             const r = await api.post<typeof result>(`/contracts/${c.id}/renewals`, { amount: payable, method, reference: reference || null,
               cashier_session_id: method === "CASH" ? session?.id : null, principal_reduction: reduction || "0", capitalise }, key.current);
-            setResult(r); key.current = newKey(); toast.success("Renewal posted");
-          } catch (e) { if (e instanceof ApiError && e.code === "APPROVAL_REQUIRED") { toast.warning("Approval request created — a manager must approve first."); return; } throw e; }
+            setResult(r); key.current = newKey(); toast.success(tr("Renewal posted"));
+          } catch (e) { if (e instanceof ApiError && e.code === "APPROVAL_REQUIRED") { toast.warning(tr("Approval request created — a manager must approve first.")); return; } throw e; }
         }} />}
-      <ReasonDialog open={askApproval} onOpenChange={setAskApproval} title="Request renewal approval" onSubmit={async (reason) => { await api.post(`/contracts/${c!.id}/renewal-exception-requests`, { reason }); toast.success("Approval requested"); }} />
+      <ReasonDialog open={askApproval} onOpenChange={setAskApproval} title={tr("Request renewal approval")} onSubmit={async (reason) => { await api.post(`/contracts/${c!.id}/renewal-exception-requests`, { reason }); toast.success(tr("Approval requested")); }} />
     </>
   );
 }

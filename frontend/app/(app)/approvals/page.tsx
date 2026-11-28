@@ -1,4 +1,5 @@
 "use client";
+import { t as tr } from "@/lib/i18n";
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -17,7 +18,7 @@ const cols: ColumnDef<Approval, unknown>[] = [
   { header: "Action", cell: ({ row }) => <span className="line-clamp-1 max-w-sm">{row.original.action}</span> },
   { header: "Amount", cell: ({ row }) => row.original.amount ? <Money value={row.original.amount} currency={row.original.currency} /> : "—" },
   { header: "Requested by", cell: ({ row }) => <span>{row.original.requested_by_name}<span className="block text-xs text-muted-foreground">{new Date(row.original.requested_at).toLocaleString()}</span></span> },
-  { header: "Status", cell: ({ row }) => <span className="flex gap-1"><StatusBadge status={row.original.status} />{row.original.status === "PENDING" && row.original.required_approvals > 1 && <Badge tone="warning">{row.original.approvals.length}/{row.original.required_approvals} approvals</Badge>}{row.original.can_decide && <Badge tone="primary">You can decide</Badge>}</span> },
+  { header: "Status", cell: ({ row }) => <span className="flex gap-1"><StatusBadge status={row.original.status} />{row.original.status === "PENDING" && row.original.required_approvals > 1 && <Badge tone="warning">{row.original.approvals.length}/{row.original.required_approvals} approvals</Badge>}{row.original.can_decide && <Badge tone="primary">{tr("You can decide")}</Badge>}</span> },
 ];
 
 function List() {
@@ -27,10 +28,10 @@ function List() {
   const q = { actionable: view === "actionable" || undefined, mine: view === "mine" || undefined, status: view === "all" ? undefined : view === "actionable" ? "PENDING" : undefined, request_type: type || undefined };
   return (
     <>
-      <PageHeader title="Approvals" crumbs={[{ label: "Approvals" }]} description="The approver must hold the permission and amount band and cannot be the requester or the creator of the underlying transaction (BR-AUT-002). Approved actions execute immediately." />
+      <PageHeader title={tr("Approvals")} crumbs={[{ label: "Approvals" }]} description={tr("The approver must hold the permission and amount band and cannot be the requester or the creator of the underlying transaction (BR-AUT-002). Approved actions execute immediately.")} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Tabs value={view} onValueChange={setView}><TabsList><TabsTrigger value="actionable">Awaiting my decision</TabsTrigger><TabsTrigger value="mine">My requests</TabsTrigger><TabsTrigger value="all">History</TabsTrigger></TabsList></Tabs>
-        <NativeSelect className="w-56" value={type} onChange={(e) => setType(e.target.value)} aria-label="Type"><option value="">All types</option>{TYPES.map((t) => <option key={t} value={t}>{t.replace(/_/g, " ").toLowerCase()}</option>)}</NativeSelect>
+        <Tabs value={view} onValueChange={setView}><TabsList><TabsTrigger value="actionable">{tr("Awaiting my decision")}</TabsTrigger><TabsTrigger value="mine">{tr("My requests")}</TabsTrigger><TabsTrigger value="all">{tr("History")}</TabsTrigger></TabsList></Tabs>
+        <NativeSelect className="w-56" value={type} onChange={(e) => setType(e.target.value)} aria-label={tr("Type")}><option value="">{tr("All types")}</option>{TYPES.map((t) => <option key={t} value={t}>{t.replace(/_/g, " ").toLowerCase()}</option>)}</NativeSelect>
       </div>
       <DataTable<Approval> path="/approval-requests" query={q} columns={cols} rowHref={(r) => `/approvals/${r.id}`} />
     </>
