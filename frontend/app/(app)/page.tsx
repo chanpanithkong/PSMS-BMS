@@ -1,11 +1,14 @@
 "use client";
 import Link from "next/link";
-import { Info } from "lucide-react";
+import { AlertTriangle, ArrowRight, BadgeCheck, Banknote, Boxes, CalendarClock, FilePlus2, Gem, HandCoins, Hourglass, Inbox, PackageCheck,
+  PackageOpen, RefreshCw, Scale, ScrollText, ShieldAlert, UserPlus, Users, Vault, Wallet } from "lucide-react";
 import { useSession } from "@/lib/session";
-import { cn, money, moneyMap } from "@/lib/utils";
+import { ROLE_LABEL } from "@/lib/nav";
+import { money } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Badge, Card, Skeleton, TBody, TD, TH, THead, TR, Table } from "@/components/ui/primitives";
-import { EmptyState, ErrorState, Money, PageHeader, Section, StatusBadge, useApi } from "@/components/common";
+import { Badge, Card, Skeleton } from "@/components/ui/primitives";
+import { BarBreakdown, Donut, TrendChart } from "@/components/charts";
+import { EmptyState, ErrorState, Money, Section, StatCard, StatusBadge, useApi } from "@/components/common";
 
 interface Indicator { key: string; label: string; value: number | Record<string, string>; definition: string; href?: string; tone?: string }
 interface Dash {
@@ -14,98 +17,157 @@ interface Dash {
     trend?: { date: string; disbursed: Record<string, string>; collected: Record<string, string> }[];
     collected_by_component?: Record<string, Record<string, string>>;
     cashiers?: { session: string; cashier: string; status: string; currency: string; expected: string }[];
-    my_session?: { id: string; session: string; status: string; opening: string; cash_in: string; cash_out: string; expected: string; detail?: Record<string, string> } | null;
+    my_session?: { id: string; session: string; status: string; opening: string; cash_in: string; cash_out: string; expected: string } | null;
     my_transactions?: { receipt: string; type: string; amount: string; method: string; status: string; at: string }[];
     recent_activity?: { at: string; user: string; action: string; entity: string; outcome: string }[];
     recent_payments?: { receipt: string; type: string; amount: string; currency: string; method: string; status: string; id: string }[];
   };
 }
+interface Task { type: string; title: string; subtitle: string; href: string; at: string }
 
-function Value({ v }: { v: Indicator["value"] }) {
-  if (typeof v === "number") return <>{v.toLocaleString()}</>;
-  const entries = Object.entries(v);
-  if (!entries.length) return <>0</>;
-  return <span className="flex flex-col">{entries.map(([c, a]) => <span key={c}>{money(a, c)}</span>)}</span>;
-}
+const ICON: Record<string, React.ComponentType<{ className?: string }>> = {
+  active_contracts: ScrollText, outstanding_principal: Scale, disbursed_today: Banknote, collected_today: HandCoins, customers: Users,
+  items_custody: Boxes, pending_intake: Inbox, pending_release: PackageCheck, incidents: ShieldAlert, maturing_7: CalendarClock,
+  in_grace: Hourglass, overdue: AlertTriangle, forfeiture_review: ShieldAlert, cash_position: Vault, cash_differences: Scale,
+  pending_approvals: BadgeCheck, drafts: FilePlus2, pending_loan_approval: Hourglass, prepared_today: FilePlus2,
+  awaiting_disbursement: Banknote, open_counts: Boxes, renewals_today: RefreshCw, redemptions_today: PackageOpen, events_today: ShieldAlert,
+};
+const HEADLINE = ["active_contracts", "outstanding_principal", "disbursed_today", "collected_today"];
+const TASK_TONE: Record<string, "warning" | "info" | "primary" | "success" | "danger"> = { APPROVAL: "warning", DISBURSE: "info", INTAKE: "primary", RELEASE: "success", REFUND: "danger" };
 
-function TrendChart({ data }: { data: NonNullable<Dash["sections"]["trend"]> }) {
-  const cur = Array.from(new Set(data.flatMap((d) => [...Object.keys(d.disbursed), ...Object.keys(d.collected)])))[0];
-  if (!cur) return <EmptyState title="No financial activity in the last 7 days" />;
-  // Display scaling only: bar heights are derived from backend amounts for drawing, never for totals.
-  const vals = data.flatMap((d) => [d.disbursed[cur], d.collected[cur]].map((x) => Number(x ?? "0")));
-  const max = Math.max(1, ...vals);
-  return (
-    <div>
-      <div className="mb-2 flex gap-4 text-xs text-muted-foreground"><span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-primary" />Disbursed ({cur})</span>
-        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-success" />Collected ({cur})</span></div>
-      <div className="flex h-40 items-end gap-2" role="img" aria-label="Disbursements and collections, last 7 business days">
-        {data.map((d) => (
-          <div key={d.date} className="flex flex-1 flex-col items-center gap-1">
-            <div className="flex h-32 w-full items-end justify-center gap-1">
-              <div className="w-1/3 rounded-t bg-primary" style={{ height: `${(Number(d.disbursed[cur] ?? 0) / max) * 100}%` }} title={`Disbursed ${money(d.disbursed[cur] ?? "0", cur)}`} />
-              <div className="w-1/3 rounded-t bg-success" style={{ height: `${(Number(d.collected[cur] ?? 0) / max) * 100}%` }} title={`Collected ${money(d.collected[cur] ?? "0", cur)}`} />
-            </div>
-            <span className="text-[10px] text-muted-foreground">{d.date.slice(5)}</span>
-          </div>))}
-      </div>
-    </div>
-  );
+function valueOf(v: Indicator["value"]): React.ReactNode {
+  if (typeof v === "number") return v.toLocaleString();
+  const e = Object.entries(v);
+  if (!e.length) return <span className="text-muted-foreground">0.00</span>;
+  return <span className="flex flex-col leading-tight">{e.map(([c, a]) => <span key={c}>{money(a, c)}</span>)}</span>;
 }
+const tone = (i: Indicator) => (i.tone === "danger" && typeof i.value === "number" && i.value > 0 ? "danger" : i.tone === "warning" && typeof i.value === "number" && i.value > 0 ? "warning" : "default") as "danger" | "warning" | "default";
+
+function greeting() { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; }
 
 export default function Dashboard() {
-  const { me } = useSession();
+  const { me, can } = useSession();
   const { data, error, loading, reload } = useApi<Dash>("/dashboard");
+  const { data: tasks } = useApi<Task[]>("/work-queue");
   const s = data?.sections;
+  const ind = Object.fromEntries((data?.indicators ?? []).map((i) => [i.key, i]));
+  const headline = HEADLINE.map((k) => ind[k]).filter(Boolean);
+  const rest = (data?.indicators ?? []).filter((i) => !HEADLINE.includes(i.key));
+  const cur = s?.trend ? Array.from(new Set(s.trend.flatMap((d) => [...Object.keys(d.disbursed), ...Object.keys(d.collected)])))[0] ?? me?.branch.default_currency ?? "USD" : "USD";
+  const num = (v?: string) => Number(v ?? "0");   // drawing only
+  const n = (k: string) => (typeof ind[k]?.value === "number" ? (ind[k].value as number) : 0);
+  const portfolio = [
+    { name: "Overdue", value: n("overdue"), color: "var(--danger)" },
+    { name: "In grace", value: n("in_grace"), color: "var(--warning)" },
+    { name: "Maturing ≤ 7 days", value: n("maturing_7"), color: "var(--chart-2)" },
+    { name: "Current", value: Math.max(0, n("active_contracts") - n("overdue") - n("in_grace") - n("maturing_7")), color: "var(--chart-1)" },
+  ];
+  const actions = [
+    can("customer.create") && { href: "/customers/new", label: "Register customer", icon: UserPlus },
+    can("item.create") && { href: "/items/new", label: "Appraise item", icon: Gem },
+    can("contract.create") && { href: "/contracts/new", label: "New contract", icon: FilePlus2 },
+    can("payment.record") && { href: "/payments/take", label: "Take repayment", icon: HandCoins },
+    can("payment.record") && { href: "/redemption", label: "Redeem", icon: PackageOpen },
+    can("item.release") && { href: "/redemption/release", label: "Release items", icon: PackageCheck },
+    can("cash.session.open") && { href: "/cashier", label: "Cash session", icon: Wallet },
+  ].filter(Boolean) as { href: string; label: string; icon: React.ComponentType<{ className?: string }> }[];
+
   return (
     <>
-      <PageHeader title="Dashboard" crumbs={[{ label: "Dashboard" }]}
-        description={`Welcome, ${me?.display_name}. Indicators for ${me?.roles.join(", ")} as of business date ${data?.business_date ?? me?.business_date}.`}
-        actions={<Button variant="outline" size="sm" onClick={reload}>Refresh</Button>} />
+      <Card className="relative mb-6 overflow-hidden border-primary/15 bg-gradient-to-br from-primary/[0.07] via-card to-gold/[0.06] p-6">
+        <div aria-hidden className="pointer-events-none absolute -top-16 -right-16 size-56 rounded-full bg-primary/10 blur-3xl" />
+        <div className="relative flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-sm text-muted-foreground">{greeting()},</p>
+            <h1 className="text-2xl font-semibold tracking-tight">{me?.display_name}</h1>
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              {me?.roles.map((r) => <Badge key={r} tone="primary">{ROLE_LABEL[r] ?? r}</Badge>)}
+              <span>· {me?.branch.name} · business date <b className="font-medium text-foreground">{data?.business_date ?? me?.business_date}</b></span>
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {actions.slice(0, 4).map((a) => <Button key={a.href} asChild variant="outline" className="bg-card/80"><Link href={a.href}><a.icon />{a.label}</Link></Button>)}
+            <Button variant="ghost" size="icon" onClick={reload} aria-label="Refresh"><RefreshCw /></Button>
+          </div>
+        </div>
+      </Card>
+
       {error && <ErrorState error={error} retry={reload} />}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-        {loading && !data ? Array.from({ length: 10 }).map((_, i) => <Skeleton key={i} className="h-24" />) :
-          data?.indicators.map((i) => {
-            const body = (
-              <Card className={cn("h-full p-4 transition-colors", i.href && "hover:border-primary/40",
-                i.tone === "danger" && typeof i.value === "number" && i.value > 0 && "border-destructive/30",
-                i.tone === "warning" && typeof i.value === "number" && i.value > 0 && "border-warning/40")}>
-                <div className="flex items-start justify-between gap-2"><p className="text-xs font-medium text-muted-foreground">{i.label}</p>
-                  <span title={i.definition} aria-label={i.definition}><Info className="size-3.5 text-muted-foreground/60" /></span></div>
-                <p className="mt-2 text-xl font-semibold tabular"><Value v={i.value} /></p>
-              </Card>);
-            return i.href ? <Link key={i.key} href={i.href}>{body}</Link> : <div key={i.key}>{body}</div>;
-          })}
-      </div>
-      <p className="mt-2 text-[11px] text-muted-foreground">Values computed by the server at {data ? new Date(data.as_of).toLocaleTimeString() : "—"}; each equals the corresponding report.</p>
-      <div className="mt-5 grid gap-4 xl:grid-cols-3">
-        {s?.trend && <Section title="Operational trend" description="Net disbursements and collections, last 7 business days" className="xl:col-span-2"><TrendChart data={s.trend} /></Section>}
-        {s?.collected_by_component && <Section title="Collected today by component">
-          <Table><TBody>{Object.entries(s.collected_by_component).map(([k, v]) => <TR key={k}><TD className="capitalize">{k}</TD><TD className="text-right">{moneyMap(v)}</TD></TR>)}</TBody></Table>
-        </Section>}
-        {s && "my_session" in s && <Section title="My cashier session" actions={<Button asChild size="sm" variant="outline"><Link href="/cashier">Open</Link></Button>}>
-          {s.my_session ? <div className="space-y-2 text-sm">
-            <div className="flex items-center gap-2"><b>{s.my_session.session}</b><StatusBadge status={s.my_session.status} /></div>
-            {[["Opening cash", s.my_session.opening], ["Cash in", s.my_session.cash_in], ["Cash out", s.my_session.cash_out], ["Expected balance", s.my_session.expected]].map(([k, v]) =>
-              <div key={k} className="flex justify-between"><span className="text-muted-foreground">{k}</span><Money value={v} /></div>)}
-            {s.my_session.detail && <div className="grid grid-cols-2 gap-1 border-t pt-2 text-xs">
-              {["disbursements", "receipts", "refunds_reversals", "transfers_in", "transfers_out"].map((k) => <span key={k} className="flex justify-between gap-2"><span className="text-muted-foreground capitalize">{k.replace("_", " ")}</span><Money value={s.my_session!.detail![k]} /></span>)}
-            </div>}
-          </div> : <EmptyState title="No open session" action={<Button asChild size="sm"><Link href="/cashier">Open session</Link></Button>} />}
-        </Section>}
-        {s?.my_transactions && <Section title="Today's transactions" className="xl:col-span-2">
-          <Table><THead><TR><TH>Receipt</TH><TH>Type</TH><TH>Method</TH><TH>Status</TH><TH className="text-right">Amount</TH></TR></THead>
-            <TBody>{s.my_transactions.map((t) => <TR key={t.receipt}><TD>{t.receipt}</TD><TD>{t.type}</TD><TD>{t.method}</TD><TD><StatusBadge status={t.status} /></TD><TD className="text-right"><Money value={t.amount} /></TD></TR>)}</TBody></Table>
-        </Section>}
-        {s?.cashiers && <Section title="Cashier status"><Table><THead><TR><TH>Session</TH><TH>Cashier</TH><TH>Status</TH><TH className="text-right">Expected</TH></TR></THead>
-          <TBody>{s.cashiers.length === 0 ? <TR><TD colSpan={4} className="text-muted-foreground">No open sessions</TD></TR> :
-            s.cashiers.map((c) => <TR key={c.session}><TD>{c.session}</TD><TD>{c.cashier}</TD><TD><StatusBadge status={c.status} /></TD><TD className="text-right"><Money value={c.expected} currency={c.currency} /></TD></TR>)}</TBody></Table></Section>}
-        {s?.recent_payments && <Section title="Recent transactions" actions={<Button asChild size="sm" variant="ghost"><Link href="/payments">All payments</Link></Button>}>
-          <Table><TBody>{s.recent_payments.map((p) => <TR key={p.id}><TD><Link className="text-primary hover:underline" href={`/payments/${p.id}`}>{p.receipt}</Link><p className="text-xs text-muted-foreground">{p.type} · {p.method}</p></TD>
-            <TD><StatusBadge status={p.status} /></TD><TD className="text-right"><Money value={p.amount} currency={p.currency} /></TD></TR>)}</TBody></Table></Section>}
-        {s?.recent_activity && <Section title="Recent activity" actions={<Button asChild size="sm" variant="ghost"><Link href="/audit">Audit log</Link></Button>}>
-          <ul className="space-y-2 text-sm">{s.recent_activity.map((a, i) => <li key={i} className="flex justify-between gap-2"><span className="truncate"><b className="font-medium">{a.user ?? "system"}</b> · {a.action}</span>
-            <span className="shrink-0 text-xs text-muted-foreground">{new Date(a.at).toLocaleTimeString()}{a.outcome !== "SUCCESS" && <Badge tone="danger" className="ml-1">{a.outcome}</Badge>}</span></li>)}</ul></Section>}
-      </div>
+      {loading && !data ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div> : <>
+        {headline.length > 0 && <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Headline indicators">
+          {headline.map((i, k) => <StatCard key={i.key} label={i.label} value={valueOf(i.value)} hint={i.definition} href={i.href} icon={ICON[i.key]}
+            tone={(["default", "gold", "info", "success"] as const)[k]} className="[&_.text-2xl]:text-[1.7rem]" />)}
+        </section>}
+
+        <div className="mt-4 grid gap-4 xl:grid-cols-3">
+          {s?.trend && <Section title="Disbursements vs collections" description={`Last 7 business days · ${cur}`} className="xl:col-span-2"
+            actions={<Button asChild variant="ghost" size="sm"><Link href="/reports?code=RPT-15">Daily summary <ArrowRight /></Link></Button>}>
+            <TrendChart currency={cur} series={[{ key: "Disbursed", label: "Disbursed" }, { key: "Collected", label: "Collected" }]}
+              data={s.trend.map((d) => ({ label: d.date.slice(5), Disbursed: num(d.disbursed[cur]), Collected: num(d.collected[cur]),
+                Disbursed__raw: d.disbursed[cur] ?? "0", Collected__raw: d.collected[cur] ?? "0" }))} />
+          </Section>}
+          {ind.active_contracts && <Section title="Portfolio condition" description="Active contracts by derived condition (FR-MAT-002)">
+            <Donut data={portfolio} centre={String(n("active_contracts"))} sub="active" />
+          </Section>}
+        </div>
+
+        <div className="mt-4 grid gap-4 xl:grid-cols-3">
+          <Section title="Work queue" description="Tasks waiting for your role" flush className="xl:col-span-1"
+            actions={<Button asChild variant="ghost" size="sm"><Link href="/activity">All <ArrowRight /></Link></Button>}>
+            {!tasks?.length ? <EmptyState title="All clear" description="Nothing is waiting for you." /> :
+              <ul className="divide-y">{tasks.slice(0, 7).map((t, i) => (
+                <li key={i}><Link href={t.href} className="flex items-center gap-3 px-5 py-2.5 hover:bg-muted/40">
+                  <Badge tone={TASK_TONE[t.type] ?? "default"} className="w-20 justify-center">{t.type.toLowerCase()}</Badge>
+                  <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{t.title}</span><span className="block truncate text-xs text-muted-foreground">{t.subtitle}</span></span>
+                  <ArrowRight className="size-3.5 text-muted-foreground" /></Link></li>))}</ul>}
+          </Section>
+          {s?.collected_by_component && <Section title="Collected today by component" description="Net of reversals (RPT-05)">
+            <BarBreakdown currency={cur} data={Object.entries(s.collected_by_component).map(([k, v]) => ({ name: k[0].toUpperCase() + k.slice(1), value: num(v[cur]), raw: v[cur] ?? "0" }))} />
+          </Section>}
+          {s && "my_session" in s && <Section title="My cash session" actions={<Button asChild size="sm" variant="ghost"><Link href="/cashier">Open <ArrowRight /></Link></Button>}>
+            {s.my_session ? <div className="space-y-3">
+              <div className="flex items-center justify-between"><span className="font-medium">{s.my_session.session}</span><StatusBadge status={s.my_session.status} /></div>
+              <div className="rounded-xl bg-muted/60 p-4"><p className="text-xs text-muted-foreground">Expected in drawer</p><p className="text-2xl font-semibold tabular">{money(s.my_session.expected)}</p></div>
+              <div className="grid grid-cols-3 gap-2 text-center text-xs">{[["Opening", s.my_session.opening], ["In", s.my_session.cash_in], ["Out", s.my_session.cash_out]].map(([k, v]) =>
+                <div key={k} className="rounded-lg border p-2"><p className="text-muted-foreground">{k}</p><p className="font-medium tabular">{money(v)}</p></div>)}</div>
+            </div> : <EmptyState title="No open session" description="Open a session before taking or paying out cash." action={<Button asChild size="sm"><Link href="/cashier">Open session</Link></Button>} />}
+          </Section>}
+          {s?.cashiers && !("my_session" in s) && <Section title="Cashier status" flush>
+            {!s.cashiers.length ? <EmptyState title="No open sessions" /> : <ul className="divide-y">{s.cashiers.map((c) => (
+              <li key={c.session} className="flex items-center justify-between gap-2 px-5 py-2.5 text-sm"><span><b className="font-medium">{c.cashier}</b><span className="block text-xs text-muted-foreground">{c.session}</span></span>
+                <span className="text-right"><Money value={c.expected} currency={c.currency} className="font-medium" /><StatusBadge status={c.status} className="ml-2" /></span></li>))}</ul>}
+          </Section>}
+        </div>
+
+        {rest.length > 0 && <>
+          <h2 className="mt-8 mb-3 text-sm font-semibold tracking-tight text-muted-foreground">Operational indicators</h2>
+          <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+            {rest.map((i) => <StatCard key={i.key} label={i.label} value={valueOf(i.value)} hint={i.definition} href={i.href} icon={ICON[i.key]} tone={tone(i)} />)}
+          </section>
+        </>}
+
+        <div className="mt-6 grid gap-4 xl:grid-cols-2">
+          {s?.recent_payments && <Section title="Recent transactions" flush actions={<Button asChild variant="ghost" size="sm"><Link href="/payments">All payments <ArrowRight /></Link></Button>}>
+            {!s.recent_payments.length ? <EmptyState title="No payments yet" /> : <ul className="divide-y">{s.recent_payments.map((p) => (
+              <li key={p.id}><Link href={`/payments/${p.id}`} className="flex items-center gap-3 px-5 py-2.5 text-sm hover:bg-muted/40">
+                <span className="grid size-8 place-items-center rounded-lg bg-accent text-primary"><HandCoins className="size-4" /></span>
+                <span className="min-w-0 flex-1"><span className="block font-medium">{p.receipt}</span><span className="block text-xs text-muted-foreground">{p.type.toLowerCase()} · {p.method.replace("_", " ").toLowerCase()}</span></span>
+                <StatusBadge status={p.status} /><Money value={p.amount} currency={p.currency} className="w-28 text-right font-medium" /></Link></li>))}</ul>}
+          </Section>}
+          {s?.my_transactions && <Section title="Today's transactions" flush>
+            {!s.my_transactions.length ? <EmptyState title="No transactions in this session" /> : <ul className="divide-y">{s.my_transactions.map((t) => (
+              <li key={t.receipt} className="flex items-center justify-between px-5 py-2.5 text-sm"><span><b className="font-medium">{t.receipt}</b><span className="block text-xs text-muted-foreground">{t.type.toLowerCase()} · {t.method}</span></span>
+                <span className="flex items-center gap-2"><StatusBadge status={t.status} /><Money value={t.amount} className="font-medium" /></span></li>))}</ul>}
+          </Section>}
+          {s?.recent_activity && <Section title="Recent activity" flush actions={<Button asChild variant="ghost" size="sm"><Link href="/audit">Audit log <ArrowRight /></Link></Button>}>
+            <ol className="relative mx-5 my-3 space-y-3 border-l pl-5">{s.recent_activity.map((a, i) => (
+              <li key={i} className="text-sm"><span className="absolute -left-[5px] mt-1.5 size-2.5 rounded-full border-2 border-card bg-primary" />
+                <p><b className="font-medium">{a.user ?? "system"}</b> <span className="text-muted-foreground">{a.action}</span>{a.outcome !== "SUCCESS" && <Badge tone="danger" className="ml-1">{a.outcome}</Badge>}</p>
+                <p className="text-[11px] text-muted-foreground">{new Date(a.at).toLocaleString()}</p></li>))}</ol>
+          </Section>}
+        </div>
+        {data && <p className="mt-4 text-[11px] text-muted-foreground">Computed by the server at {new Date(data.as_of).toLocaleTimeString()}. Every indicator equals its report (TST-090).</p>}
+      </>}
     </>
   );
 }

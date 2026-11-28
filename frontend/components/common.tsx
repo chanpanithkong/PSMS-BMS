@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { cloneElement, isValidElement, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { type ColumnDef, flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
-import { ChevronLeft, ChevronRight, Loader2, RefreshCw } from "lucide-react";
+import { ChevronLeft, ChevronRight, Inbox, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage, type Page } from "@/lib/api";
 import { cn, dateFmt, label, money } from "@/lib/utils";
@@ -12,13 +12,19 @@ import { Button } from "@/components/ui/button";
 import { Breadcrumbs } from "@/components/shell";
 import { Alert, Badge, Card, Dialog, DialogContent, Input, Label, Skeleton, TBody, TD, TH, THead, TR, Table, Textarea } from "@/components/ui/primitives";
 
-export function PageHeader({ title, description, crumbs, actions }: { title: string; description?: string; crumbs?: { label: string; href?: string }[]; actions?: React.ReactNode }) {
+export function PageHeader({ title, description, crumbs, actions, icon: Icon }: { title: string; description?: string; crumbs?: { label: string; href?: string }[]; actions?: React.ReactNode; icon?: React.ComponentType<{ className?: string }> }) {
+  const trail = crumbs && crumbs.length > 1 && crumbs.some((c) => c.href) ? crumbs : null;
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
-        <Breadcrumbs items={crumbs ?? [{ label: title }]} />
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{description}</p>}
+        {trail && <Breadcrumbs items={trail} />}
+        <div className="flex items-center gap-3">
+          {Icon && <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-primary"><Icon className="size-5" /></span>}
+          <div className="min-w-0">
+            <h1 className="truncate text-2xl font-semibold tracking-tight">{title}</h1>
+            {description && <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{description}</p>}
+          </div>
+        </div>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -43,6 +49,26 @@ export function StatusBadge({ status, className }: { status?: string | null; cla
 
 export function Money({ value, currency, className }: { value?: string | null; currency?: string | null; className?: string }) {
   return <span className={cn("tabular whitespace-nowrap", className)}>{money(value, currency)}</span>;
+}
+
+/** KPI card in the shadcn dashboard style: label, icon, large value, footnote (definition or trend). */
+export function StatCard({ label, value, hint, icon: Icon, href, tone = "default", className }: {
+  label: string; value: React.ReactNode; hint?: React.ReactNode; icon?: React.ComponentType<{ className?: string }>; href?: string;
+  tone?: "default" | "success" | "warning" | "danger" | "info" | "gold"; className?: string;
+}) {
+  const ring = { default: "bg-accent text-primary", success: "bg-success-soft text-success", warning: "bg-warning-soft text-warning",
+    danger: "bg-danger-soft text-danger", info: "bg-info-soft text-info", gold: "bg-gold/15 text-gold-foreground" }[tone];
+  const body = (
+    <Card className={cn("relative h-full overflow-hidden bg-gradient-to-b from-card to-muted/30 p-4 transition-all", href && "hover:-translate-y-px hover:border-primary/30 hover:shadow-md", className)}>
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-[13px] font-medium text-muted-foreground">{label}</p>
+        {Icon && <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg", ring)}><Icon className="size-4" /></span>}
+      </div>
+      <div className="mt-2 text-2xl font-semibold tracking-tight tabular">{value}</div>
+      {hint && <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground">{hint}</p>}
+    </Card>
+  );
+  return href ? <Link href={href} className="block rounded-xl focus-visible:outline-2 focus-visible:outline-ring">{body}</Link> : body;
 }
 
 export function DL({ items, cols = 2 }: { items: [string, React.ReactNode][]; cols?: 1 | 2 | 3 | 4 }) {
@@ -74,7 +100,8 @@ export function Field({ label: l, error, hint, required, children, htmlFor }: { 
 }
 
 export function EmptyState({ title, description, action }: { title: string; description?: string; action?: React.ReactNode }) {
-  return <div className="grid place-items-center gap-2 px-6 py-12 text-center"><p className="font-medium">{title}</p>
+  return <div className="grid place-items-center gap-2 px-6 py-14 text-center">
+    <span className="mb-1 grid size-11 place-items-center rounded-full bg-muted text-muted-foreground"><Inbox className="size-5" /></span><p className="font-medium">{title}</p>
     {description && <p className="max-w-md text-sm text-muted-foreground">{description}</p>}{action}</div>;
 }
 
@@ -113,7 +140,7 @@ export function DataTable<T>({ path, query, columns, empty, rowHref, pageSize = 
   const pages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1;
   return (
     <Card className="overflow-hidden">
-      {toolbar && <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">{toolbar}</div>}
+      {toolbar && <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-4 py-3">{toolbar}</div>}
       {error ? <div className="p-4"><ErrorState error={error} retry={reload} /></div> : (
         <Table>
           <THead>{table.getHeaderGroups().map((hg) => <TR key={hg.id} className="hover:bg-transparent">
@@ -123,14 +150,14 @@ export function DataTable<T>({ path, query, columns, empty, rowHref, pageSize = 
               : table.getRowModel().rows.length === 0 ? <TR className="hover:bg-transparent"><TD colSpan={columns.length}>{empty ?? <EmptyState title="No records found" />}</TD></TR>
                 : table.getRowModel().rows.map((r) => {
                   const href = rowHref?.(r.original);
-                  return <TR key={r.id} className={cn(href && "cursor-pointer")}>
+                  return <TR key={r.id} className={cn("group", href && "cursor-pointer")}>
                     {r.getVisibleCells().map((c, i) => <TD key={c.id}>{href && i === 0 ? <Link href={href} className="font-medium text-primary hover:underline">{flexRender(c.column.columnDef.cell, c.getContext())}</Link>
                       : flexRender(c.column.columnDef.cell, c.getContext())}</TD>)}</TR>;
                 })}
           </TBody>
         </Table>)}
-      <div className="flex items-center justify-between border-t px-4 py-2.5 text-xs text-muted-foreground">
-        <span>{data ? `${data.total} record${data.total === 1 ? "" : "s"}` : " "}{loading && data && <Loader2 className="ml-2 inline size-3 animate-spin" />}</span>
+      <div className="flex items-center justify-between border-t bg-muted/20 px-4 py-2.5 text-xs text-muted-foreground">
+        <span>{data ? <><b className="font-semibold text-foreground tabular">{data.total.toLocaleString()}</b> record{data.total === 1 ? "" : "s"}</> : " "}{loading && data && <Loader2 className="ml-2 inline size-3 animate-spin" />}</span>
         <div className="flex items-center gap-2">
           <span>Page {page} of {pages}</span>
           <Button size="icon" variant="outline" className="size-7" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label="Previous page"><ChevronLeft /></Button>
@@ -231,13 +258,13 @@ export function MoneyInput({ value, onChange, currency, id, ...rest }: { value: 
   );
 }
 
-export function Section({ title, description, actions, children, className }: { title: string; description?: string; actions?: React.ReactNode; children: React.ReactNode; className?: string }) {
+export function Section({ title, description, actions, children, className, flush }: { title: string; description?: string; actions?: React.ReactNode; children: React.ReactNode; className?: string; flush?: boolean }) {
   return (
-    <Card className={className}>
-      <div className="flex flex-wrap items-start justify-between gap-2 border-b px-5 py-3.5">
-        <div><h2 className="font-semibold">{title}</h2>{description && <p className="text-xs text-muted-foreground">{description}</p>}</div>{actions}
+    <Card className={cn("overflow-hidden", className)}>
+      <div className="flex flex-wrap items-start justify-between gap-2 px-5 pt-4 pb-3">
+        <div className="min-w-0"><h2 className="text-[15px] font-semibold tracking-tight">{title}</h2>{description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}</div>{actions}
       </div>
-      <div className="p-5">{children}</div>
+      <div className={cn(flush ? "border-t" : "px-5 pb-5")}>{children}</div>
     </Card>
   );
 }

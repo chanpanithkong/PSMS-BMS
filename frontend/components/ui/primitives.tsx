@@ -1,6 +1,6 @@
 "use client";
 import * as React from "react";
-import { Checkbox as CheckboxPrimitive, Dialog as DialogPrimitive, DropdownMenu as DM, Label as LabelPrimitive, Tabs as TabsPrimitive } from "radix-ui";
+import { Checkbox as CheckboxPrimitive, Dialog as DialogPrimitive, DropdownMenu as DM, Label as LabelPrimitive, Tabs as TabsPrimitive, Tooltip as TooltipPrimitive } from "radix-ui";
 import { Check, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -39,7 +39,7 @@ export function Checkbox({ className, ...props }: React.ComponentProps<typeof Ch
 /* ------------------------------------------------------------------ layout */
 
 export function Card({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="card" className={cn("rounded-xl border bg-card text-card-foreground shadow-xs", className)} {...props} />;
+  return <div data-slot="card" className={cn("rounded-xl border bg-card text-card-foreground shadow-[0_1px_2px_0_rgb(0_0_0/0.04)]", className)} {...props} />;
 }
 export function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
   return <div className={cn("flex flex-wrap items-start justify-between gap-3 px-5 pt-5", className)} {...props} />;
@@ -61,24 +61,26 @@ export function Skeleton({ className }: { className?: string }) {
 }
 
 const BADGE: Record<string, string> = {
-  default: "bg-secondary text-secondary-foreground border-transparent",
-  success: "bg-success/12 text-success border-success/25",
-  warning: "bg-warning/12 text-[color-mix(in_oklch,var(--warning)_75%,black)] border-warning/30",
-  danger: "bg-destructive/10 text-destructive border-destructive/25",
-  info: "bg-info/10 text-info border-info/25",
-  outline: "bg-transparent text-foreground",
-  primary: "bg-primary/10 text-primary border-primary/25",
+  default: "bg-secondary text-secondary-foreground border-border",
+  success: "bg-success-soft text-success border-success/20",
+  warning: "bg-warning-soft text-warning border-warning/25",
+  danger: "bg-danger-soft text-danger border-danger/20",
+  info: "bg-info-soft text-info border-info/20",
+  outline: "bg-transparent text-foreground border-border",
+  primary: "bg-accent text-accent-foreground border-primary/20",
+  gold: "bg-gold/15 text-gold-foreground border-gold/30",
 };
 export function Badge({ tone = "default", className, ...props }: React.ComponentProps<"span"> & { tone?: keyof typeof BADGE }) {
-  return <span className={cn("inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium whitespace-nowrap", BADGE[tone], className)} {...props} />;
+  return <span className={cn("inline-flex h-5 items-center gap-1 rounded-full border px-2 text-[11px] font-medium whitespace-nowrap", BADGE[tone], className)} {...props} />;
 }
 
 export function Alert({ tone = "info", title, children, className }: { tone?: "info" | "warning" | "danger" | "success"; title?: string; children?: React.ReactNode; className?: string }) {
-  const tones = { info: "border-info/30 bg-info/5", warning: "border-warning/40 bg-warning/8", danger: "border-destructive/30 bg-destructive/5", success: "border-success/30 bg-success/5" };
+  const tones = { info: "border-info/20 bg-info-soft/60 [--tone:var(--info)]", warning: "border-warning/25 bg-warning-soft/70 [--tone:var(--warning)]",
+    danger: "border-danger/20 bg-danger-soft/70 [--tone:var(--danger)]", success: "border-success/20 bg-success-soft/70 [--tone:var(--success)]" };
   return (
-    <div role={tone === "danger" ? "alert" : "status"} className={cn("rounded-lg border px-4 py-3 text-sm", tones[tone], className)}>
-      {title && <p className="font-semibold">{title}</p>}
-      {children && <div className={cn(title && "mt-1", "text-muted-foreground [&_b]:text-foreground")}>{children}</div>}
+    <div role={tone === "danger" ? "alert" : "status"} className={cn("relative overflow-hidden rounded-lg border py-3 pr-4 pl-5 text-sm before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-[var(--tone)]", tones[tone], className)}>
+      {title && <p className="font-semibold text-[var(--tone)]">{title}</p>}
+      {children && <div className={cn(title && "mt-1", "text-foreground/80 [&_b]:text-foreground")}>{children}</div>}
     </div>
   );
 }
@@ -88,11 +90,11 @@ export function Alert({ tone = "info", title, children, className }: { tone?: "i
 export function Table({ className, ...props }: React.ComponentProps<"table">) {
   return <div className="relative w-full overflow-x-auto"><table className={cn("w-full caption-bottom text-sm", className)} {...props} /></div>;
 }
-export const THead = (p: React.ComponentProps<"thead">) => <thead className="[&_tr]:border-b bg-muted/40" {...p} />;
+export const THead = (p: React.ComponentProps<"thead">) => <thead className="sticky top-0 z-[1] bg-muted/60 backdrop-blur [&_tr]:border-b" {...p} />;
 export const TBody = (p: React.ComponentProps<"tbody">) => <tbody className="[&_tr:last-child]:border-0" {...p} />;
 export const TR = ({ className, ...p }: React.ComponentProps<"tr">) => <tr className={cn("border-b transition-colors hover:bg-muted/40", className)} {...p} />;
-export const TH = ({ className, ...p }: React.ComponentProps<"th">) => <th className={cn("h-9 px-3 text-left align-middle text-xs font-medium whitespace-nowrap text-muted-foreground", className)} {...p} />;
-export const TD = ({ className, ...p }: React.ComponentProps<"td">) => <td className={cn("px-3 py-2.5 align-middle", className)} {...p} />;
+export const TH = ({ className, ...p }: React.ComponentProps<"th">) => <th className={cn("h-10 px-4 text-left align-middle text-[11px] font-semibold tracking-wide whitespace-nowrap text-muted-foreground uppercase", className)} {...p} />;
+export const TD = ({ className, ...p }: React.ComponentProps<"td">) => <td className={cn("px-4 py-3 align-middle", className)} {...p} />;
 
 /* ------------------------------------------------------------------ dialog */
 
@@ -143,3 +145,16 @@ export function DropdownMenuItem({ className, ...props }: React.ComponentProps<t
 }
 export const DropdownMenuLabel = ({ className, ...p }: React.ComponentProps<typeof DM.Label>) => <DM.Label className={cn("px-2 py-1.5 text-xs text-muted-foreground", className)} {...p} />;
 export const DropdownMenuSeparator = () => <DM.Separator className="-mx-1 my-1 h-px bg-border" />;
+
+/* ------------------------------------------------------------------ tooltip */
+
+export const TooltipProvider = TooltipPrimitive.Provider;
+export function Tip({ label, side = "right", children, disabled }: { label: string; side?: "right" | "top" | "bottom" | "left"; children: React.ReactNode; disabled?: boolean }) {
+  if (disabled) return <>{children}</>;
+  return (
+    <TooltipPrimitive.Root delayDuration={150}>
+      <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
+      <TooltipPrimitive.Portal><TooltipPrimitive.Content side={side} sideOffset={8} className="z-50 rounded-md bg-foreground px-2 py-1 text-xs text-background shadow-md data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0">{label}</TooltipPrimitive.Content></TooltipPrimitive.Portal>
+    </TooltipPrimitive.Root>
+  );
+}

@@ -21,7 +21,8 @@ export async function loginAs(browser: Browser, username: string): Promise<Page>
   await page.getByLabel("Username").fill(username);
   await page.getByLabel("Password").fill(pw);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await page.waitForURL((u) => u.pathname === "/");
+  await expect(page.getByText("Operational indicators")).toBeVisible();
   return page;
 }
 

@@ -1,17 +1,28 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { Bell, Building2, CalendarDays, ChevronDown, ChevronsLeft, ChevronsRight, KeyRound, Languages, LogOut, Moon, Search, Sun, Wallet } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Bell, CalendarDays, Check, ChevronRight, ChevronsUpDown, KeyRound, Languages, LogOut, Moon, Palette, PanelLeft, Search, Sun, Wallet } from "lucide-react";
 import { api } from "@/lib/api";
 import { KHMER_ENABLED, t } from "@/lib/i18n";
-import { NAV } from "@/lib/nav";
+import { NAV, ROLE_LABEL, navForPath } from "@/lib/nav";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Badge, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, Input } from "@/components/ui/primitives";
+import { Badge, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, Input, Tip, TooltipProvider } from "@/components/ui/primitives";
 
 interface SearchResult { type: string; id: string; title: string; subtitle: string; href: string }
+
+function save(key: string, v: string) { try { localStorage.setItem(key, v); } catch { /* storage unavailable */ } }
+function load(key: string): string | null { try { return localStorage.getItem(key); } catch { return null; } }
+
+/** Applies an appearance preference to <html> and remembers it for this browser. */
+function setAppearance(k: "theme" | "accent" | "density", v: string) {
+  const el = document.documentElement;
+  if (k === "accent" && v === "emerald") el.removeAttribute("data-accent");
+  else el.setAttribute(`data-${k}`, v);
+  save(`psms.${k}`, v);
+}
 
 function GlobalSearch() {
   const [q, setQ] = useState("");
@@ -26,7 +37,6 @@ function GlobalSearch() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-
   useEffect(() => {
     if (q.trim().length < 2) { setResults([]); return; }
     const h = setTimeout(async () => {
@@ -35,27 +45,26 @@ function GlobalSearch() {
     }, 220);
     return () => clearTimeout(h);
   }, [q]);
-
   const go = (r?: SearchResult) => { if (!r) return; setOpen(false); setQ(""); router.push(r.href); };
 
   return (
-    <div className="relative w-full max-w-xl">
-      <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
+    <div className="relative w-full max-w-md">
+      <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input ref={ref} value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => results.length && setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)} aria-label="Global search" placeholder={t("common.search")}
-        className="pl-9" onKeyDown={(e) => {
+        className="h-9 rounded-lg border-transparent bg-muted/70 pr-14 pl-9 shadow-none focus-visible:bg-card" onKeyDown={(e) => {
           if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(a + 1, results.length - 1)); }
           if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
           if (e.key === "Enter") { e.preventDefault(); go(results[active]); }   // barcode scanners send Enter
           if (e.key === "Escape") setOpen(false);
         }} />
-      <kbd className="pointer-events-none absolute top-2 right-2 hidden rounded border bg-muted px-1.5 text-[10px] text-muted-foreground md:block">Ctrl K</kbd>
+      <kbd className="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 rounded border bg-card px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground md:block">Ctrl K</kbd>
       {open && results.length > 0 && (
-        <ul role="listbox" className="absolute z-40 mt-1 max-h-96 w-full overflow-y-auto rounded-lg border bg-popover p-1 shadow-lg">
+        <ul role="listbox" className="absolute z-40 mt-1.5 max-h-96 w-full overflow-y-auto rounded-xl border bg-popover p-1.5 shadow-xl">
           {results.map((r, i) => (
             <li key={r.type + r.id} role="option" aria-selected={i === active}>
-              <button onMouseDown={() => go(r)} className={cn("flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left", i === active && "bg-accent")}>
-                <Badge tone="outline" className="w-20 justify-center capitalize">{r.type}</Badge>
+              <button onMouseDown={() => go(r)} className={cn("flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-left", i === active && "bg-accent")}>
+                <Badge tone="primary" className="w-20 justify-center capitalize">{r.type}</Badge>
                 <span className="min-w-0"><span className="block truncate font-medium">{r.title}</span>
                   <span className="block truncate text-xs text-muted-foreground">{r.subtitle}</span></span>
               </button>
@@ -65,160 +74,190 @@ function GlobalSearch() {
   );
 }
 
-function CashierIndicator() {
+function CashierChip() {
   const { can } = useSession();
-  const [s, setS] = useState<{ id: string; session_number: string; status: string } | null | undefined>(undefined);
+  const [s, setS] = useState<{ session_number: string; status: string } | null | undefined>(undefined);
   const path = usePathname();
   useEffect(() => {
     if (!can("cash.session.open")) return;
-    api.get<{ id: string; session_number: string; status: string } | null>("/cashier-sessions/current").then(setS).catch(() => setS(null));
+    api.get<{ session_number: string; status: string } | null>("/cashier-sessions/current").then(setS).catch(() => setS(null));
   }, [can, path]);
   if (!can("cash.session.open") || s === undefined) return null;
   return (
-    <Link href="/cashier" className="hidden items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs md:flex hover:bg-accent">
+    <Link href="/cashier" className={cn("hidden h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors md:flex",
+      s ? "border-success/25 bg-success-soft text-success hover:bg-success-soft/70" : "text-muted-foreground hover:bg-accent")}>
       <Wallet className="size-3.5" />
-      {s ? <><span className="size-2 rounded-full bg-success" aria-hidden /> {s.session_number} · {s.status.toLowerCase()}</>
-        : <><span className="size-2 rounded-full bg-muted-foreground" aria-hidden /> No open session</>}
+      {s ? <><span className="size-1.5 animate-pulse rounded-full bg-success" aria-hidden />{s.session_number}</> : "No cash session"}
     </Link>
   );
 }
 
-function NotificationsBell() {
-  const [unread, setUnread] = useState(0);
+function useCounts() {
+  const [counts, setCounts] = useState({ notifications: 0, approvals: 0 });
   const path = usePathname();
-  useEffect(() => {
-    let stop = false;
-    const load = () => api.get<{ unread: number }>("/notifications", { status: "unread", page_size: 1 })
-      .then((r) => !stop && setUnread(r.unread)).catch(() => undefined);
-    load();
-    const h = setInterval(load, 60_000);
-    return () => { stop = true; clearInterval(h); };
-  }, [path]);
+  const loadCounts = useCallback(async () => {
+    try {
+      const [n, a] = await Promise.all([
+        api.get<{ unread: number }>("/notifications", { status: "unread", page_size: 1 }),
+        api.get<{ total: number }>("/approval-requests", { actionable: true, page_size: 1 }),
+      ]);
+      setCounts({ notifications: n.unread ?? 0, approvals: a.total ?? 0 });
+    } catch { /* ignore */ }
+  }, []);
+  useEffect(() => { loadCounts(); const h = setInterval(loadCounts, 60_000); return () => clearInterval(h); }, [loadCounts, path]);
+  return counts;
+}
+
+function UserMenu({ collapsed }: { collapsed: boolean }) {
+  const { me, logout } = useSession();
+  const [theme, setTheme] = useState("light");
+  const [accent, setAccent] = useState("emerald");
+  const [density, setDensity] = useState("comfortable");
+  useEffect(() => { setTheme(load("psms.theme") ?? "light"); setAccent(load("psms.accent") ?? "emerald"); setDensity(load("psms.density") ?? "comfortable"); }, []);
+  const apply = (k: "theme" | "accent" | "density", v: string) => {
+    setAppearance(k, v);
+    if (k === "theme") setTheme(v);
+    if (k === "accent") setAccent(v);
+    if (k === "density") setDensity(v);
+  };
+  if (!me) return null;
+  const initials = me.display_name.split(/\s+/).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
   return (
-    <Button asChild variant="ghost" size="icon" aria-label={`Notifications, ${unread} unread`}>
-      <Link href="/notifications" className="relative"><Bell />
-        {unread > 0 && <span className="absolute -top-0.5 -right-0.5 grid min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-white">{unread > 99 ? "99+" : unread}</span>}
-      </Link>
-    </Button>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button className={cn("flex w-full cursor-pointer items-center gap-2.5 rounded-lg p-1.5 text-left transition-colors hover:bg-sidebar-accent", collapsed && "justify-center")}>
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-primary to-primary/70 text-xs font-semibold text-primary-foreground">{initials}</span>
+          {!collapsed && <><span className="min-w-0 flex-1 leading-tight"><span className="block truncate text-sm font-medium text-foreground">{me.display_name}</span>
+            <span className="block truncate text-xs text-muted-foreground">{me.roles.map((r) => ROLE_LABEL[r] ?? r).join(", ")}</span></span>
+            <ChevronsUpDown className="size-4 text-muted-foreground" /></>}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side={collapsed ? "right" : "top"} align="start" className="w-64">
+        <DropdownMenuLabel className="text-foreground"><span className="block font-medium">{me.display_name}</span><span className="block text-xs font-normal text-muted-foreground">@{me.username} · {me.branch.name}</span></DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>Theme</DropdownMenuLabel>
+        {[["light", "Light", Sun], ["dark", "Dark", Moon]].map(([v, l, Icon]) => { const I = Icon as typeof Sun; return (
+          <DropdownMenuItem key={v as string} onSelect={(e) => { e.preventDefault(); apply("theme", v as string); }}><I />{l as string}{theme === v && <Check className="ml-auto" />}</DropdownMenuItem>); })}
+        <DropdownMenuLabel className="flex items-center gap-1.5"><Palette className="size-3" /> Accent</DropdownMenuLabel>
+        <div className="flex gap-2 px-2 pb-2">{[["emerald", "oklch(0.47 0.095 168)"], ["blue", "oklch(0.5 0.16 255)"], ["violet", "oklch(0.5 0.18 295)"], ["amber", "oklch(0.55 0.13 60)"]].map(([v, c]) =>
+          <button key={v} aria-label={`${v} accent`} onClick={() => apply("accent", v)} className={cn("size-6 cursor-pointer rounded-full ring-offset-2 ring-offset-popover", accent === v && "ring-2 ring-foreground/60")} style={{ background: c }} />)}</div>
+        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); apply("density", density === "compact" ? "comfortable" : "compact"); }}>
+          Compact density{density === "compact" && <Check className="ml-auto" />}</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild><Link href="/account/password"><KeyRound /> {t("common.changePassword")}</Link></DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => logout()} className="text-danger focus:text-danger"><LogOut /> {t("common.signOut")}</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
 export function Breadcrumbs({ items }: { items: { label: string; href?: string }[] }) {
   return (
-    <nav aria-label="Breadcrumb" className="mb-1 text-xs text-muted-foreground">
-      <ol className="flex flex-wrap items-center gap-1.5">
-        <li><Link href="/" className="hover:text-foreground">Home</Link></li>
+    <nav aria-label="Breadcrumb" className="mb-1.5 text-xs text-muted-foreground">
+      <ol className="flex flex-wrap items-center gap-1">
         {items.map((b, i) => (
-          <li key={i} className="flex items-center gap-1.5"><span aria-hidden>/</span>
-            {b.href ? <Link href={b.href} className="hover:text-foreground">{b.label}</Link> : <span className="text-foreground">{b.label}</span>}
-          </li>))}
+          <li key={i} className="flex items-center gap-1">{i > 0 && <ChevronRight className="size-3" aria-hidden />}
+            {b.href ? <Link href={b.href} className="hover:text-foreground">{b.label}</Link> : <span className="text-foreground/80">{b.label}</span>}</li>))}
       </ol>
     </nav>
   );
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { me, can, logout, lang, setLang } = useSession();
+  const { me, can, lang, setLang } = useSession();
   const path = usePathname();
   const [collapsed, setCollapsed] = useState(false);
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
-  const [theme, setTheme] = useState<"light" | "dark">("light");
-
+  const [closed, setClosed] = useState<Record<string, boolean>>({});
+  const counts = useCounts();
   useEffect(() => {
-    try {
-      setCollapsed(localStorage.getItem("psms.sidebar") === "collapsed");
-      const th = localStorage.getItem("psms.theme") as "light" | "dark" | null;
-      if (th) setTheme(th);
-    } catch { /* storage unavailable */ }
+    setCollapsed(load("psms.sidebar") === "collapsed");
+    try { setClosed(JSON.parse(load("psms.sections") || "{}")); } catch { /* */ }
   }, []);
-  useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem("psms.theme", theme); } catch { /* */ } }, [theme]);
-  const toggle = () => { setCollapsed((c) => { try { localStorage.setItem("psms.sidebar", c ? "open" : "collapsed"); } catch { /* */ } return !c; }); };
-
+  const toggle = () => setCollapsed((c) => { save("psms.sidebar", c ? "open" : "collapsed"); return !c; });
+  const toggleSection = (k: string) => setClosed((s) => { const n = { ...s, [k]: !s[k] }; save("psms.sections", JSON.stringify(n)); return n; });
   if (!me) return null;
-  const visible = NAV.filter((n) => n.perms.length === 0 || can(...n.perms))
-    .map((n) => ({ ...n, children: n.children.filter((c) => !c.perms || can(...c.perms)) })).filter((n) => n.children.length);
-  const isActive = (href: string) => {
-    const base = href.split("?")[0];
-    return base === "/" ? path === "/" : path === base || path.startsWith(base + "/");
-  };
+  const current = navForPath(path);
+  const sections = NAV.map((s) => ({ ...s, items: s.items.filter((i) => !i.perms || can(...i.perms)) })).filter((s) => s.items.length);
 
   return (
-    <div className="flex min-h-screen">
-      <aside className={cn("no-print sticky top-0 flex h-screen shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width]", collapsed ? "w-16" : "w-64")}>
-        <div className="flex h-14 items-center gap-2.5 border-b border-sidebar-border px-3.5">
-          <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">PS</div>
-          {!collapsed && <div className="min-w-0"><p className="truncate text-sm font-semibold text-white">PSMS</p>
-            <p className="truncate text-[11px] text-sidebar-foreground/70">Pawn Shop Management</p></div>}
-        </div>
-        <nav aria-label="Main" className="flex-1 overflow-y-auto px-2 py-3 [scrollbar-width:thin]">
-          {visible.map((g) => {
-            const groupActive = g.children.some((c) => isActive(c.href));
-            const open = openGroups[g.key] ?? groupActive;
-            const Icon = g.icon;
-            if (collapsed) return (
-              <Link key={g.key} href={g.children[0].href} title={g.label}
-                className={cn("mb-1 grid h-9 place-items-center rounded-md hover:bg-sidebar-accent", groupActive && "bg-sidebar-accent text-white")}>
-                <Icon className="size-4.5" /><span className="sr-only">{g.label}</span></Link>);
-            return (
-              <div key={g.key} className="mb-0.5">
-                <button onClick={() => setOpenGroups((s) => ({ ...s, [g.key]: !open }))} aria-expanded={open}
-                  className={cn("flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] hover:bg-sidebar-accent hover:text-white", groupActive && "text-white")}>
-                  <Icon className="size-4 shrink-0" /><span className="flex-1 truncate">{g.label}</span>
-                  <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
-                </button>
-                {open && (
-                  <ul className="mt-0.5 mb-1.5 ml-[1.3rem] border-l border-sidebar-border pl-2">
-                    {g.children.map((c) => (
-                      <li key={c.href}><Link href={c.href} aria-current={isActive(c.href) ? "page" : undefined}
-                        className={cn("block rounded-md px-2.5 py-1.5 text-[13px] hover:bg-sidebar-accent hover:text-white", isActive(c.href) && "bg-sidebar-accent font-medium text-white")}>{c.label}</Link></li>))}
-                  </ul>)}
-              </div>);
-          })}
-        </nav>
-        <button onClick={toggle} className="flex h-10 cursor-pointer items-center gap-2 border-t border-sidebar-border px-4 text-xs hover:text-white" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
-          {collapsed ? <ChevronsRight className="size-4" /> : <><ChevronsLeft className="size-4" /> Collapse</>}
-        </button>
-      </aside>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="no-print sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-card/95 px-4 backdrop-blur lg:px-6">
-          <GlobalSearch />
-          <div className="ml-auto flex items-center gap-1.5">
-            <span className="hidden items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs lg:flex" title="Branch">
-              <Building2 className="size-3.5" />{me.branch.code} · {me.branch.name}</span>
-            <span className="hidden items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs sm:flex" title={t("common.businessDate")}>
-              <CalendarDays className="size-3.5" />{me.business_date}</span>
-            <CashierIndicator />
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Language"><Languages /></Button></DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuLabel>Interface language</DropdownMenuLabel>
-                <DropdownMenuItem onSelect={() => setLang("en")}>{lang === "en" ? "✓ " : ""}English</DropdownMenuItem>
-                <DropdownMenuItem disabled={!KHMER_ENABLED} onSelect={() => setLang("km")}>
-                  ខ្មែរ (Khmer){!KHMER_ENABLED && <span className="ml-auto text-[10px] text-muted-foreground">pending approval</span>}</DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <Button variant="ghost" size="icon" aria-label="Toggle theme" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
-              {theme === "dark" ? <Sun /> : <Moon />}</Button>
-            <NotificationsBell />
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="gap-2 px-2">
-                  <span className="grid size-7 place-items-center rounded-full bg-primary/15 text-xs font-bold text-primary">{me.display_name.slice(0, 2).toUpperCase()}</span>
-                  <span className="hidden text-left leading-tight md:block"><span className="block text-xs font-medium">{me.display_name}</span>
-                    <span className="block text-[10px] text-muted-foreground">{me.roles.join(", ")}</span></span>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuLabel>{me.username}</DropdownMenuLabel>
-                <DropdownMenuItem asChild><Link href="/account/password"><KeyRound /> {t("common.changePassword")}</Link></DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => logout()}><LogOut /> {t("common.signOut")}</DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+    <TooltipProvider>
+      <div className="flex min-h-screen bg-sidebar">
+        <aside data-slot="sidebar" className={cn("no-print sticky top-0 flex h-screen shrink-0 flex-col text-sidebar-foreground transition-[width] duration-200", collapsed ? "w-[3.75rem]" : "w-64")}>
+          <div className={cn("flex h-14 items-center gap-2.5 px-3", collapsed && "justify-center px-0")}>
+            <Link href="/" className="flex items-center gap-2.5">
+              <span className="relative grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+                <svg viewBox="0 0 24 24" className="size-4.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M12 2 3 7v2h18V7z" /><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18" /></svg>
+                <span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-sidebar bg-gold" aria-hidden />
+              </span>
+              {!collapsed && <span className="leading-tight"><span className="block text-sm font-semibold tracking-tight text-foreground">PSMS</span>
+                <span className="block text-[11px] text-muted-foreground">{me.branch.name}</span></span>}
+            </Link>
           </div>
-        </header>
-        <main className="flex-1 px-4 py-5 lg:px-6">{children}</main>
+          <nav aria-label="Main" className="scrollbar-thin flex-1 overflow-y-auto px-2 pb-3">
+            {sections.map((s) => {
+              const open = collapsed || !closed[s.key] || s.items.some((i) => i.href === current?.href);
+              return (
+                <div key={s.key} className="mt-3 first:mt-1">
+                  {collapsed ? <div className="mx-2 mb-1 h-px bg-sidebar-border first:hidden" /> :
+                    <button onClick={() => toggleSection(s.key)} className="flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-1 text-[11px] font-semibold tracking-wider text-muted-foreground/80 uppercase hover:text-foreground">
+                      {s.label}<ChevronRight className={cn("size-3 transition-transform", open && "rotate-90")} /></button>}
+                  {open && <ul className="mt-0.5 space-y-0.5">{s.items.map((i) => {
+                    const active = current?.href === i.href;
+                    const badge = i.badge ? counts[i.badge] : 0;
+                    const Icon = i.icon;
+                    return (
+                      <li key={i.href}>
+                        <Tip label={i.label} disabled={!collapsed}>
+                          <Link href={i.href} aria-current={active ? "page" : undefined}
+                            className={cn("group relative flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                              active && "bg-card font-medium text-foreground shadow-[0_1px_2px_0_rgb(0_0_0/0.06)] ring-1 ring-sidebar-border hover:bg-card", collapsed && "justify-center px-0")}>
+                            <Icon className={cn("size-4 shrink-0 text-muted-foreground group-hover:text-sidebar-accent-foreground", active && "text-primary")} />
+                            {!collapsed && <span className="flex-1 truncate">{i.label}</span>}
+                            {badge > 0 && (collapsed ? <span className="absolute top-1 right-1.5 size-2 rounded-full bg-danger" />
+                              : <span className="grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground tabular">{badge > 99 ? "99+" : badge}</span>)}
+                          </Link>
+                        </Tip>
+                      </li>);
+                  })}</ul>}
+                </div>);
+            })}
+          </nav>
+          <div className="border-t border-sidebar-border p-2"><UserMenu collapsed={collapsed} /></div>
+        </aside>
+        <div className="flex min-w-0 flex-1 flex-col py-2 pr-2">
+          <div className="flex min-h-[calc(100vh-1rem)] flex-1 flex-col overflow-hidden rounded-xl border bg-background shadow-[0_1px_3px_0_rgb(0_0_0/0.05)]">
+            <header className="no-print sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-background/90 px-3 backdrop-blur lg:px-4">
+              <Button variant="ghost" size="icon" className="size-8" onClick={toggle} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}><PanelLeft /></Button>
+              <div className="mx-1 h-4 w-px bg-border" />
+              <nav aria-label="Location" className="hidden min-w-0 items-center gap-1.5 text-sm md:flex">
+                <span className="text-muted-foreground">{current?.section ?? "PSMS"}</span>
+                <ChevronRight className="size-3.5 text-muted-foreground" />
+                <span className="truncate font-medium">{current?.label ?? "Dashboard"}</span>
+              </nav>
+              <div className="flex flex-1 justify-center px-2"><GlobalSearch /></div>
+              <div className="flex items-center gap-1.5">
+                <span className="hidden h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium text-muted-foreground lg:flex" title={t("common.businessDate")}>
+                  <CalendarDays className="size-3.5" />{me.business_date}</span>
+                <CashierChip />
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label="Language"><Languages /></Button></DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuLabel>Interface language</DropdownMenuLabel>
+                    <DropdownMenuItem onSelect={() => setLang("en")}>English{lang === "en" && <Check className="ml-auto" />}</DropdownMenuItem>
+                    <DropdownMenuItem disabled={!KHMER_ENABLED} onSelect={() => setLang("km")}>ខ្មែរ (Khmer){!KHMER_ENABLED && <span className="ml-auto text-[10px] text-muted-foreground">pending approval</span>}</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <Button asChild variant="ghost" size="icon" className="relative size-8" aria-label={`Notifications, ${counts.notifications} unread`}>
+                  <Link href="/notifications"><Bell />{counts.notifications > 0 && <span className="absolute top-1 right-1 grid h-4 min-w-4 place-items-center rounded-full bg-danger px-1 text-[9px] font-bold text-white">{counts.notifications > 99 ? "99+" : counts.notifications}</span>}</Link>
+                </Button>
+              </div>
+            </header>
+            <main className="scrollbar-thin flex-1 overflow-x-hidden px-4 py-6 lg:px-8">
+              <div className="mx-auto w-full max-w-[1500px]">{children}</div>
+            </main>
+          </div>
+        </div>
       </div>
-    </div>
+    </TooltipProvider>
   );
 }

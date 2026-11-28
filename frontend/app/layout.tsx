@@ -1,13 +1,20 @@
 import type { Metadata } from "next";
+import { Inter } from "next/font/google";
 import { Toaster } from "sonner";
 import { SessionProvider } from "@/lib/session";
 import "./globals.css";
 
-export const metadata: Metadata = { title: "PSMS — Pawn Shop Management", description: "Pawn Shop Management System" };
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
+
+export const metadata: Metadata = { title: { default: "PSMS — Pawn Shop Management", template: "%s · PSMS" }, description: "Pawn Shop Management System" };
+
+// Applies the saved theme/accent before first paint to avoid a flash.
+const themeScript = `try{var t=localStorage.getItem("psms.theme");if(t)document.documentElement.dataset.theme=t;var a=localStorage.getItem("psms.accent");if(a)document.documentElement.dataset.accent=a;var d=localStorage.getItem("psms.density");if(d)document.documentElement.dataset.density=d}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={inter.variable} suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
       <body>
         <SessionProvider>{children}</SessionProvider>
         <Toaster richColors position="top-right" closeButton />
