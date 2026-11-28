@@ -1,9 +1,10 @@
 "use client";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Download, FileSpreadsheet, Play } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Clock, Download, FileSpreadsheet, Play } from "lucide-react";
 import { toast } from "sonner";
-import { api, errorMessage } from "@/lib/api";
+import { api, ApiError, errorMessage } from "@/lib/api";
+import { ReportExports } from "@/components/report-exports";
 import { useSession } from "@/lib/session";
 import { cn, money } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,7 @@ function Reports() {
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [run, setRun] = useState<Run | null>(null);
   const [busy, setBusy] = useState(false);
+  const [exportsKey, setExportsKey] = useState(0);
   const [view, setView] = useState<{ sort: string | null; order: "asc" | "desc"; page: number; page_size: number }>({ sort: null, order: "asc", page: 1, page_size: 100 });
   const sel = cat?.find((c) => c.code === code);
   useEffect(() => { setRun(null); const bd = me?.business_date ?? ""; setFilters({ as_of: bd, date_from: bd, date_to: bd, business_date: bd, window: "7" }); }, [code, me]);
@@ -32,20 +34,29 @@ function Reports() {
     try { setRun(await api.post<Run>(`/reports/${code}/runs`, { ...body(), format: "json", sort: v.sort, order: v.order, page: v.page, page_size: v.page_size })); }
     catch (e) { toast.error(errorMessage(e)); } finally { setBusy(false); } };
   const sortBy = (c: string) => go({ ...view, sort: c, order: view.sort === c && view.order === "asc" ? "desc" : "asc", page: 1 });
+  const background = async (format: "xlsx" | "pdf") => {
+    try { await api.post(`/reports/${code}/exports`, { ...body(), format, sort: view.sort, order: view.order }); setExportsKey((k) => k + 1); toast.success("Export queued — you will be notified when it is ready"); }
+    catch (e) { toast.error(errorMessage(e)); }
+  };
   const exp = async (format: "xlsx" | "pdf") => {
-    try { const b = await api.blob("POST", `/reports/${code}/runs`, { ...body(), format, sort: view.sort, order: view.order }); const u = URL.createObjectURL(b); const a = document.createElement("a"); a.href = u; a.download = `${code}.${format}`; a.click(); }
+    try { const b = await api.blob("POST", `/reports/${code}/runs`, { ...body(), format, sort: view.sort, order: view.order }).catch((e) => {
+        if (e instanceof ApiError && e.code === "EXPORT_TOO_LARGE") { toast.info(e.message, { action: { label: "Export in background", onClick: () => background(format) } }); return null; }
+        throw e; });
+      if (!b) return; const u = URL.createObjectURL(b); const a = document.createElement("a"); a.href = u; a.download = `${code}.${format}`; a.click(); }
     catch (e) { toast.error(errorMessage(e)); }
   };
   return (
     <>
       <PageHeader title="Reports" crumbs={[{ label: "Reports" }]} description="Only reports your role may run are listed. All figures come from posted ledger records and the calculation engine. Exports are audited." />
       <div className="grid gap-4 xl:grid-cols-4">
-        <Card className="h-fit p-2 xl:col-span-1"><ul>{cat?.map((c) => <li key={c.code}><button onClick={() => { setCode(c.code); setView((v) => ({ ...v, sort: null, order: "asc", page: 1 })); }}
+        <div className="h-fit space-y-4 xl:col-span-1"><Card className="p-2"><ul>{cat?.map((c) => <li key={c.code}><button onClick={() => { setCode(c.code); setView((v) => ({ ...v, sort: null, order: "asc", page: 1 })); }}
           className={cn("w-full cursor-pointer rounded-md px-3 py-2 text-left text-sm hover:bg-accent", code === c.code && "bg-accent font-medium")}><span className="text-xs text-muted-foreground">{c.code}</span><span className="block">{c.name}</span></button></li>)}</ul></Card>
+          <ReportExports refreshKey={exportsKey} /></div>
         <div className="space-y-4 xl:col-span-3">
           {!sel ? <Card><EmptyState title="Choose a report" description="Select a report from the catalogue." /></Card> : <>
             <Section title={`${sel.code} — ${sel.name}`} actions={<div className="flex gap-2"><Button onClick={() => go({ ...view, page: 1 })} disabled={busy}><Play /> Run</Button>
-              <Button variant="outline" onClick={() => exp("xlsx")}><FileSpreadsheet /> Excel</Button><Button variant="outline" onClick={() => exp("pdf")}><Download /> PDF</Button></div>}>
+              <Button variant="outline" onClick={() => exp("xlsx")}><FileSpreadsheet /> Excel</Button><Button variant="outline" onClick={() => exp("pdf")}><Download /> PDF</Button>
+              <Button variant="ghost" title="Generate the Excel file in the background and get a notification when it is ready" onClick={() => background("xlsx")}><Clock /> Background export</Button></div>}>
               <div className="grid gap-3 sm:grid-cols-4">{sel.filters.map((f) => { const k = f.replace("*", ""); const date = ["as_of", "date_from", "date_to", "business_date"].includes(k);
                 return <Field key={k} label={k.replace(/_/g, " ")} required={f.endsWith("*")}><Input type={date ? "date" : "text"} value={filters[k] ?? ""} onChange={(e) => setFilters({ ...filters, [k]: e.target.value })} /></Field>; })}</div>
             </Section>

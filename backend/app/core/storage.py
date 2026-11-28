@@ -13,6 +13,7 @@ class StorageBackend(Protocol):
     def put(self, data: bytes, suffix: str = "") -> str: ...
     def get(self, key: str) -> bytes: ...
     def exists(self, key: str) -> bool: ...
+    def delete(self, key: str) -> None: ...
 
 
 class LocalStorage:
@@ -43,6 +44,10 @@ class LocalStorage:
     def exists(self, key: str) -> bool:
         return self._path(key).exists()
 
+    def delete(self, key: str) -> None:
+        """Only for files with a retention limit (expired report exports); postings' files are never deleted."""
+        self._path(key).unlink(missing_ok=True)
+
 
 _backend: StorageBackend | None = None
 
@@ -63,7 +68,8 @@ ALLOWED_SIGNATURES = {
     "image/jpeg": [b"\xff\xd8\xff"],
     "image/png": [b"\x89PNG\r\n\x1a\n"],
 }
-EXTENSIONS = {"application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png"}
+EXTENSIONS = {"application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png",
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx"}
 
 
 def sniff_content_type(data: bytes) -> str | None:

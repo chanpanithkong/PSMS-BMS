@@ -46,11 +46,15 @@ def process_jobs(max_jobs: int = 20) -> int:
         with SessionLocal() as db:
             job = db.get(Job, jid)
             try:
-                actor = system_actor(db, job.payload.get("user_id"))
-                fn = BUILDERS.get(job.type)
-                if fn is None:
-                    raise RuntimeError(f"Unknown job type {job.type}")
-                fn(db, actor, job.payload)
+                if job.type == "REPORT_EXPORT":
+                    from app.reports import background
+                    job.result = background.run_export(db, job)
+                else:
+                    actor = system_actor(db, job.payload.get("user_id"))
+                    fn = BUILDERS.get(job.type)
+                    if fn is None:
+                        raise RuntimeError(f"Unknown job type {job.type}")
+                    fn(db, actor, job.payload)
                 job.status, job.finished_at, job.error = "DONE", datetime.now(timezone.utc), None
                 db.commit()
                 done += 1
@@ -58,8 +62,15 @@ def process_jobs(max_jobs: int = 20) -> int:
                 db.rollback()
                 job = db.get(Job, jid)
                 job.error = f"{exc}\n{traceback.format_exc()[-1500:]}"
-                if job.attempts >= 5:
+                permanent = getattr(exc, "status", 500) in (403, 404, 422)      # e.g. permission withdrawn
+                if job.attempts >= 5 or permanent:
                     job.status = "FAILED"
+                    if job.type == "REPORT_EXPORT":
+                        from app.services import notifications as n
+                        u = job.payload.get("user_id")
+                        n.notify(db, system_actor(db).branch_id, [uuid.UUID(u)], "REPORT_FAILED",
+                                 f"{job.payload.get('code')} export failed", str(exc)[:300], severity="WARNING",
+                                 dedupe_key=f"rptfail:{job.id}")
                     from app.services import notifications
                     notifications.notify_permission(db, system_actor(db).branch_id, "system.jobs.run", "JOB_FAILED",
                                                     f"Background job failed: {job.type}", str(exc)[:300],
@@ -67,8 +78,15 @@ def process_jobs(max_jobs: int = 20) -> int:
                 else:
                     job.status, job.run_after = "PENDING", datetime.now(timezone.utc) + timedelta(seconds=30 * job.attempts)
                 db.commit()
-                log.warning("job failed", extra={"msg": str(exc)})
+                log.warning("job failed", extra={"job_type": job.type, "error": str(exc)[:500]})
     return done
+
+
+def purge_exports() -> None:
+    from app.reports import background
+    with SessionLocal() as db:
+        if background.purge_expired(db):
+            db.commit()
 
 
 def daily_evaluation() -> None:
@@ -95,6 +113,7 @@ def main():
             process_jobs()
             if time.monotonic() - last_eval > 300:
                 daily_evaluation()
+                purge_exports()
                 last_eval = time.monotonic()
         except Exception:  # noqa: BLE001
             log.exception("worker loop error")

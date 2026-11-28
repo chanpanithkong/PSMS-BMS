@@ -191,6 +191,12 @@ CATALOGUE: dict[str, SettingDef] = {d.key: d for d in [
     SettingDef("business.timezone", "TECHNICAL", "Shop time zone", "Determines the business date.", _tz,
                "Asia/Phnom_Penh", "SRS AS-09 proposed default — confirm with technical administrator", "AS-09",
                "Technical administrator"),
+    SettingDef("report.export_retention_hours", "TECHNICAL", "Background export retention (hours)",
+               "Background report exports can be downloaded for this long; then the file is deleted.", _int(1, 720), 24,
+               "Control parameter — 24 hours", "FR-RPT-007", "Technical administrator"),
+    SettingDef("report.sync_export_max_rows", "TECHNICAL", "Largest export generated while waiting (rows)",
+               "Excel/PDF exports with more rows run as background jobs instead (NFR-PERF-004).", _int(100, 1000000), 5000,
+               "Control parameter — 5,000 rows", "FR-RPT-007", "Technical administrator"),
     SettingDef("auth.mfa_required_roles", "TECHNICAL", "Roles that must use two-step sign-in",
                "Users holding any of these roles must sign in with an authenticator code; those not yet enrolled set "
                "it up during sign-in. Example: [\"OWNER\", \"MANAGER\", \"SYSADMIN\", \"ACCOUNTANT\"].",
