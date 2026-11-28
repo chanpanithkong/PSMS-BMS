@@ -88,6 +88,35 @@ def logout(db: Session, actor: Actor, session_id: uuid.UUID) -> None:
     audit(db, actor, "auth.logout", entity_type="user", entity_id=actor.user_id)
 
 
+def live_sessions_query(user_ids=None):
+    """FR-AUTH-007: sessions that can still be used (not revoked, within absolute lifetime and idle timeout)."""
+    from datetime import timedelta
+
+    from app.core.config import get_settings
+    now = datetime.now(timezone.utc)
+    q = select(AuthSession).where(AuthSession.revoked_at.is_(None), AuthSession.expires_at > now,
+                                  AuthSession.last_seen_at > now - timedelta(minutes=get_settings().session_idle_minutes))
+    return q if user_ids is None else q.where(AuthSession.user_id.in_(user_ids))
+
+
+def revoke_session(db: Session, actor: Actor, session_id: uuid.UUID, reason: str, *, current_id: uuid.UUID | None,
+                   admin: bool) -> AuthSession:
+    """End one session: your own other device, or (administrator) any user's session in your branches."""
+    sess = db.execute(select(AuthSession).where(AuthSession.id == session_id).with_for_update()).scalar_one_or_none()
+    owner = db.get(User, sess.user_id) if sess else None
+    if sess is None or owner is None or (not admin and sess.user_id != actor.user_id) or \
+            (admin and owner.branch_id not in actor.branch_ids):
+        raise ApiError(404, "NOT_FOUND", "Session not found")
+    if sess.id == current_id:
+        raise ApiError(422, "VALIDATION_ERROR", "This is your current session; sign out instead")
+    if sess.revoked_at is not None:
+        raise ApiError(409, "INVALID_STATE", "Session already ended")
+    sess.revoked_at, sess.revoke_reason = datetime.now(timezone.utc), "ADMIN_REVOKED" if admin else "USER_REVOKED"
+    audit(db, actor, "auth.session_revoke", entity_type="user", entity_id=owner.id, reason=reason,
+          after={"session": str(sess.id), "by_administrator": admin, "ip": str(sess.ip) if sess.ip else None})
+    return sess
+
+
 def revoke_all(db: Session, user_id: uuid.UUID, reason: str, except_id: uuid.UUID | None = None) -> int:
     now = datetime.now(timezone.utc)
     n = 0

@@ -5,7 +5,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import Field
 from sqlalchemy import and_, func, or_, select, text
@@ -18,7 +18,7 @@ from app.core.db import get_db
 from app.core.deps import authenticated, public, require
 from app.core.errors import ApiError, not_found
 from app.core.permissions import APPROVAL_PERMISSION
-from app.models.auth import ApprovalDecision, ApprovalRequest, AuditLog, Permission, Role, RolePermission, User, UserRole
+from app.models.auth import ApprovalDecision, ApprovalRequest, AuditLog, AuthSession, Branch, Permission, Role, RolePermission, User, UserRole
 from app.models.system import Notification
 from app.services import approvals as approvals_svc
 from app.services import auth as auth_svc
@@ -314,6 +314,84 @@ def runtime_settings(actor: Actor = Depends(authenticated), db: Session = Depend
         "business_date": settings_svc.business_date(db).isoformat(),
         "timezone": settings_svc.get(db, "business.timezone"),
     }
+
+
+# ------------------------------------------------------------------------------------------------ sessions (FR-AUTH-007)
+
+
+@router.get("/sessions", tags=["Users"])
+def all_sessions(request: Request, actor: Actor = Depends(require("user.manage")), db: Session = Depends(get_db, scope="function")):
+    """Every live session of users in the administrator's branches."""
+    from app.api.v1.auth import session_row
+    from app.services import auth as auth_svc
+    users = {u.id: u for u in db.execute(select(User).where(User.branch_id.in_(actor.branch_ids))).scalars()}
+    rows = db.execute(auth_svc.live_sessions_query(list(users)).order_by(AuthSession.last_seen_at.desc())).scalars()
+    return [{**session_row(r, request.state.session_id), "user": {"id": str(r.user_id), "username": users[r.user_id].username,
+                                                                   "name": users[r.user_id].display_name}} for r in rows]
+
+
+class AdminRevokeIn(Strict):
+    reason: str = Field(min_length=3, max_length=500)
+
+
+@router.post("/sessions/{session_id}/revoke", status_code=204, tags=["Users"])
+def admin_revoke_session(session_id: uuid.UUID, body: AdminRevokeIn, request: Request,
+                         actor: Actor = Depends(require("user.manage")), db: Session = Depends(get_db, scope="function")):
+    from app.services import auth as auth_svc
+    auth_svc.revoke_session(db, actor, session_id, body.reason, current_id=request.state.session_id, admin=True)
+    return Response(status_code=204)
+
+
+@router.post("/users/{user_id}/sessions/revoke", tags=["Users"])
+def admin_revoke_user_sessions(user_id: uuid.UUID, body: AdminRevokeIn, request: Request,
+                               actor: Actor = Depends(require("user.manage")), db: Session = Depends(get_db, scope="function")):
+    """Sign a user out everywhere (lost device, suspected compromise)."""
+    from app.services import auth as auth_svc
+    u = db.get(User, user_id)
+    if u is None or u.branch_id not in actor.branch_ids:
+        raise not_found("User")
+    n = auth_svc.revoke_all(db, u.id, "ADMIN_REVOKED", except_id=request.state.session_id)
+    audit(db, actor, "auth.session_revoke_all", entity_type="user", entity_id=u.id, reason=body.reason, after={"sessions": n})
+    return {"revoked": n}
+
+
+# ------------------------------------------------------------------------------------------------ branch profile
+
+
+class BranchProfileIn(Strict):
+    name_en: str = Field(min_length=2, max_length=200)
+    name_km: str | None = Field(default=None, max_length=200)
+    address: str | None = Field(default=None, max_length=1000)
+    phone: str | None = Field(default=None, max_length=40, pattern=r"^[0-9+()\- ]*$")
+    reason: str = Field(min_length=3, max_length=500)
+
+
+BRANCH_FIELDS = ["id", "code", "name_en", "name_km", "address", "phone", "timezone", "default_currency", "is_active"]
+
+
+@router.get("/branch-profile", tags=["Settings"])
+def branch_profile(actor: Actor = Depends(require("settings.view")), db: Session = Depends(get_db, scope="function")):
+    """FR-CFG-007: the shop/branch profile printed on contracts, tickets and receipts."""
+    b = db.get(Branch, actor.branch_id)
+    return row(b, BRANCH_FIELDS, can_edit=actor.can("settings.manage") or actor.can("policy.approve"))
+
+
+@router.put("/branch-profile", tags=["Settings"])
+def update_branch_profile(body: BranchProfileIn, actor: Actor = Depends(authenticated),
+                          db: Session = Depends(get_db, scope="function")):
+    if not (actor.can("settings.manage") or actor.can("policy.approve")):
+        raise ApiError(403, "PERMISSION_DENIED", "Editing the branch profile requires settings.manage or policy.approve")
+    b = db.execute(select(Branch).where(Branch.id == actor.branch_id).with_for_update()).scalar_one()
+    fields = ("name_en", "name_km", "address", "phone")
+    before = {k: getattr(b, k) for k in fields}
+    after = {k: ((getattr(body, k) or "").strip() or None) for k in fields}
+    if after == before:
+        raise ApiError(422, "VALIDATION_ERROR", "No changes to save")
+    for k, v in after.items():
+        setattr(b, k, v)
+    audit(db, actor, "branch.profile_update", entity_type="branch", entity_id=b.id, before=before, after=after,
+          reason=body.reason)
+    return row(b, BRANCH_FIELDS, can_edit=True)
 
 
 # ------------------------------------------------------------------------------------------------ audit

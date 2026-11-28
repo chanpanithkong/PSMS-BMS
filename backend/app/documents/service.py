@@ -14,6 +14,7 @@ from app.core.context import Actor
 from app.core.errors import ApiError, not_found
 from app.core.money import quantum
 from app.core.numbering import next_number
+from app.documents import placeholders
 from app.documents.render import barcode_svg, render_html, render_pdf
 from app.models.auth import Branch, User
 from app.models.config import DocumentTemplate
@@ -42,6 +43,62 @@ def _branch(db: Session, branch_id) -> dict:
     return {"name": b.name_en, "address": b.address, "phone": b.phone, "code": b.code}
 
 
+def _logo(db: Session, tpl: DocumentTemplate) -> str | None:
+    """The template logo as a data URI (only sniffed PNG/JPEG files are ever stored as logos)."""
+    import base64
+    if not tpl.logo_file_id:
+        return None
+    f = db.get(StoredFile, tpl.logo_file_id)
+    return f"data:{f.content_type};base64,{base64.b64encode(files_svc.read(f)).decode()}"
+
+
+def _values(db: Session, branch: dict, number: str, business_date, contract_id) -> dict:
+    v = {"branch_name": branch["name"], "branch_address": branch["address"], "branch_phone": branch["phone"],
+         "document_number": number, "document_date": business_date.isoformat() if business_date else None}
+    c = db.get(PawnContract, contract_id) if contract_id else None
+    if c is not None:
+        cust = db.get(Customer, c.customer_id)
+        t = db.get(ContractTerms, c.current_terms_id) if c.current_terms_id else None
+        v.update(contract_number=c.contract_number, ticket_number=c.ticket_number, customer_name=cust.full_name_en,
+                 principal=_m(t.principal_at_start, c.currency) if t else None,
+                 maturity_date=c.maturity_date.isoformat() if c.maturity_date else None,
+                 grace_end_date=c.grace_end_date.isoformat() if c.grace_end_date else None)
+    return v
+
+
+def layout(db: Session, tpl: DocumentTemplate, *, branch: dict, number: str, values: dict, title: str | None,
+           sections: list, signatures: list | None, barcode: str | None, language: str, page_size: str,
+           stamp: str | None, illustrative: bool) -> str:
+    return render_html("document.html", title=title or tpl.title, language=language, branch=branch,
+                       document_number=number, generated_at=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+                       template_version=tpl.version, doc_type=tpl.doc_type, sections=sections, signatures=signatures,
+                       barcode=barcode_svg(barcode).decode() if barcode else None,
+                       legal_text=placeholders.fill(tpl.legal_text, values),
+                       footer_text=placeholders.fill(tpl.footer_text, values), logo=_logo(db, tpl),
+                       page_size=page_size, stamp=stamp, illustrative=illustrative)
+
+
+SPECIMEN = {"contract_number": "PC-01-SPECIMEN", "ticket_number": "PT-01-SPECIMEN", "customer_name": "Specimen Customer",
+            "principal": "500.00 USD", "maturity_date": "2027-03-31", "grace_end_date": "2027-04-07"}
+
+
+def preview(db: Session, actor: Actor, tpl: DocumentTemplate) -> str:
+    """FR-DOC-001: the template version laid out with specimen data, stamped SPECIMEN. Nothing is numbered, stored
+    or registered."""
+    branch = _branch(db, actor.branch_id)
+    values = {**_values(db, branch, "SPECIMEN", actor.business_date, None), **SPECIMEN}
+    sections = [{"title": "Specimen details", "kv": [("Contract", SPECIMEN["contract_number"]),
+                                                     ("Customer", SPECIMEN["customer_name"]),
+                                                     ("Principal", SPECIMEN["principal"]),
+                                                     ("Maturity", SPECIMEN["maturity_date"])]},
+                {"title": "Specimen items", "table": {"headers": ["Item no.", "Description", "Collateral value"],
+                                                      "rows": [["IT-SPECIMEN-1", "Gold chain 24k, 12.5 g", "700.00 USD"]],
+                                                      "numeric": [2]}}]
+    return layout(db, tpl, branch=branch, number="SPECIMEN", values=values, title=None, sections=sections,
+                  signatures=["Customer", "Staff"], barcode=None, language=tpl.language, page_size="A4",
+                  stamp="SPECIMEN", illustrative=False)
+
+
 def _m(v, cur) -> str:
     from decimal import Decimal
     return f"{Decimal(v).quantize(quantum(cur)):,} {cur}"
@@ -62,11 +119,11 @@ def generate(db: Session, actor: Actor, doc_type: str, *, branch_id, contract_id
     if tpl is None:
         raise ApiError(422, "BUSINESS_RULE_VIOLATION", f"No active template for {doc_type}", rule_id="FR-DOC-001")
     number = next_number(db, branch_id, "document", actor.business_date or datetime.now(timezone.utc).date())
-    html = render_html("document.html", title=title or tpl.title, language=language, branch=_branch(db, branch_id),
-                       document_number=number, generated_at=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-                       template_version=tpl.version, sections=sections, signatures=signatures,
-                       barcode=barcode_svg(barcode).decode() if barcode else None, legal_text=tpl.legal_text,
-                       footer_text=tpl.footer_text, page_size=page_size, stamp=stamp, illustrative=illustrative)
+    branch = _branch(db, branch_id)
+    html = layout(db, tpl, branch=branch, number=number,
+                  values=_values(db, branch, number, actor.business_date, contract_id), title=title, sections=sections,
+                  signatures=signatures, barcode=barcode, language=language, page_size=page_size, stamp=stamp,
+                  illustrative=illustrative)
     pdf = render_pdf(html)
     f = files_svc.store_generated(db, actor, pdf, f"{doc_type.lower()}-{number}.pdf", branch_id=branch_id)
     rec = DocumentRecord(branch_id=branch_id, document_number=number, doc_type=doc_type, contract_id=contract_id,

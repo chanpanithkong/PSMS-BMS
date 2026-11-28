@@ -18,6 +18,8 @@
   .stamp { position: fixed; top: 40%; left: 15%; font-size: 64pt; color: rgba(200, 0, 0, .18); transform: rotate(-24deg); font-weight: 800; }
   .legal { font-size: 8pt; color: #333; border: 1px dashed #999; padding: 2mm; white-space: pre-wrap; }
   .sign { display: flex; gap: 10mm; margin-top: 12mm; } .sign div { flex: 1; border-top: 1px solid #111; padding-top: 1mm; font-size: 8pt; }
+  .brand { display: flex; gap: 3mm; align-items: center; } .logo { max-height: 16mm; max-width: 40mm; }
+  .legal-src { font-size: 7pt; color: #666; margin: -1mm 0 1mm; }
   .note { font-size: 8pt; color: #555; } .barcode svg { height: 14mm; }
   .illustrative { background: #fff4d6; border: 1px solid #e0b000; padding: 1.5mm; font-size: 8pt; margin-bottom: 2mm; }
 </style>
@@ -25,12 +27,12 @@
 <body>
 {% if stamp %}<div class="stamp">{{ stamp }}</div>{% endif %}
 <div class="head">
-  <div><h1>{{ title }}</h1><div class="shop">{{ branch.name }}{% if branch.address %} · {{ branch.address }}{% endif %}{% if branch.phone %} · {{ branch.phone }}{% endif %}</div></div>
+  <div class="brand">{% if logo %}<img class="logo" src="{{ logo }}" alt="">{% endif %}<div><h1>{{ title }}</h1><div class="shop">{{ branch.name }}{% if branch.address %} · {{ branch.address }}{% endif %}{% if branch.phone %} · {{ branch.phone }}{% endif %}</div></div></div>
   <div class="meta">No. <b>{{ document_number }}</b><br>{{ generated_at }}<br>Template {{ template_version }} ({{ language }})</div>
 </div>
 {% if illustrative %}<div class="illustrative">ILLUSTRATIVE PRODUCT — terms have not been approved by the business owner. Not for operational use.</div>{% endif %}
 {% block body %}{% endblock %}
-{% if legal_text %}<h2>Terms</h2><div class="legal">{{ legal_text }}</div>{% endif %}
+{% if legal_text %}<h2>Terms</h2><p class="legal-src">Owner-supplied terms · {{ doc_type }} template version {{ template_version }} ({{ language }})</p><div class="legal">{{ legal_text }}</div>{% endif %}
 {% if footer_text %}<p class="note">{{ footer_text }}</p>{% endif %}
 </body>
 </html>

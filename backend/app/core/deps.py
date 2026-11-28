@@ -25,14 +25,15 @@ CSRF_HEADER = "x-csrf-token"
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 PASSWORD_CHANGE_ALLOWED = {"/api/v1/auth/me", "/api/v1/auth/password/change", "/api/v1/auth/logout"}
 
-_tz_cache: dict = {"at": 0.0, "tz": None}
+_tz_cache: dict = {"at": 0.0, "tz": None, "cutoff": None}
 
 
 def _business_date(db: Session):
     from app.services import settings as settings_svc
     if time.monotonic() - _tz_cache["at"] > 60 or _tz_cache["tz"] is None:
-        _tz_cache["tz"], _tz_cache["at"] = settings_svc.business_timezone(db), time.monotonic()
-    return datetime.now(_tz_cache["tz"]).date()
+        _tz_cache["tz"], _tz_cache["cutoff"] = settings_svc.business_timezone(db), settings_svc.get(db, "business.date_cutoff")
+        _tz_cache["at"] = time.monotonic()
+    return settings_svc.business_date_at(datetime.now(timezone.utc), _tz_cache["tz"], _tz_cache["cutoff"])
 
 
 def load_permissions(db: Session, user_id: uuid.UUID) -> tuple[list[str], set[str], dict[str, Decimal | None]]:

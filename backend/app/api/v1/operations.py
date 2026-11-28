@@ -4,7 +4,7 @@ import uuid
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import Field
 from sqlalchemy import func, or_, select
@@ -544,18 +544,79 @@ class TemplateIn(Strict):
     footer_text: str = Field(default="", max_length=2000)
 
 
+TEMPLATE_FIELDS = ["id", "doc_type", "language", "version", "title", "legal_text", "footer_text", "status", "activated_at",
+                   "created_at", "created_by"]
+
+
+def _tpl(t: DocumentTemplate, actor: Actor) -> dict:
+    from app.documents import placeholders
+    return row(t, TEMPLATE_FIELDS, has_logo=t.logo_file_id is not None, is_mine=t.created_by == actor.user_id,
+               placeholders_used=sorted(placeholders.used(t.legal_text) | placeholders.used(t.footer_text)))
+
+
 @router.get("/document-templates", tags=["Documents"])
 def templates(actor: Actor = Depends(require("settings.view", "template.manage", any_of=True)), db: Session = Depends(get_db, scope="function")):
-    return [row(t, ["id", "doc_type", "language", "version", "title", "legal_text", "footer_text", "status", "activated_at",
-                    "created_at"])
+    return [_tpl(t, actor)
             for t in db.execute(select(DocumentTemplate).order_by(DocumentTemplate.doc_type, DocumentTemplate.version.desc())).scalars()]
+
+
+@router.get("/document-templates/placeholders", tags=["Documents"])
+def template_placeholders(actor: Actor = Depends(require("settings.view", "template.manage", any_of=True))):
+    from app.documents import placeholders
+    return [{"name": k, "token": "{{" + k + "}}", "description": v} for k, v in placeholders.PLACEHOLDERS.items()]
+
+
+@router.get("/document-templates/{template_id}/preview", tags=["Documents"])
+def preview_template(template_id: uuid.UUID, format: str = Query("html", pattern="^(html|pdf)$"),
+                     actor: Actor = Depends(require("settings.view", "template.manage", any_of=True)),
+                     db: Session = Depends(get_db, scope="function")):
+    """FR-DOC-001: specimen rendering of any version (draft or active). Not numbered, stored or registered."""
+    from app.documents import service as doc_svc
+    from app.documents.render import PdfEngineUnavailable, render_pdf
+    t = db.get(DocumentTemplate, template_id)
+    if t is None:
+        raise not_found("Template")
+    html = doc_svc.preview(db, actor, t)
+    if format == "html":
+        return Response(html, media_type="text/html; charset=utf-8")   # global CSP: default-src 'none'; shown in a sandboxed frame
+    try:
+        pdf = render_pdf(html)
+    except PdfEngineUnavailable as exc:
+        raise ApiError(503, "PDF_ENGINE_UNAVAILABLE", str(exc))
+    return Response(pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="{t.doc_type.lower()}-v{t.version}-specimen.pdf"'})
+
+
+@router.post("/document-templates/{template_id}/logo", tags=["Documents"])
+async def template_logo(template_id: uuid.UUID, file: UploadFile = File(...), actor: Actor = Depends(require("template.manage")),
+                        db: Session = Depends(get_db, scope="function")):
+    """Logo of a draft version, set by its author so that activation by another user still reviews every change."""
+    from app.services import files as files_svc
+    t = db.get(DocumentTemplate, template_id)
+    if t is None:
+        raise not_found("Template")
+    if t.status != "DRAFT":
+        raise ApiError(409, "INVALID_STATE", "Only a draft template version can change; create a new version")
+    if t.created_by != actor.user_id:
+        raise ApiError(403, "PERMISSION_DENIED", "Only the author of the draft can change it")
+    data = await file.read()
+    if len(data) > 512 * 1024:
+        raise ApiError(413, "VALIDATION_ERROR", "Logo must be 512 KB or smaller")
+    f = files_svc.store_upload(db, actor, data, file.filename, ("image/png", "image/jpeg"))
+    t.logo_file_id = f.id
+    audit(db, actor, "template.logo", entity_type="document_template", entity_id=t.id,
+          after={"file": str(f.id), "sha256": f.sha256, "bytes": f.size_bytes})
+    return _tpl(t, actor)
 
 
 @router.post("/document-templates", status_code=201, tags=["Documents"])
 def create_template(body: TemplateIn, actor: Actor = Depends(require("template.manage")), db: Session = Depends(get_db, scope="function")):
     from app.seed import TEMPLATES
+    from app.documents import placeholders
     if body.doc_type not in TEMPLATES:
         raise ApiError(422, "VALIDATION_ERROR", "Unknown document type")
+    placeholders.validate("legal_text", body.legal_text)
+    placeholders.validate("footer_text", body.footer_text)
     v = (db.execute(select(func.max(DocumentTemplate.version)).where(DocumentTemplate.doc_type == body.doc_type,
                                                                      DocumentTemplate.language == body.language)).scalar() or 0) + 1
     t = DocumentTemplate(doc_type=body.doc_type, language=body.language, version=v, title=body.title,
@@ -564,7 +625,7 @@ def create_template(body: TemplateIn, actor: Actor = Depends(require("template.m
     db.flush()
     audit(db, actor, "template.create", entity_type="document_template", entity_id=t.id,
           after={"doc_type": t.doc_type, "version": v, "language": t.language})
-    return row(t, ["id", "doc_type", "language", "version", "title", "status"])
+    return _tpl(t, actor)
 
 
 @router.post("/document-templates/{template_id}/activate", tags=["Documents"])

@@ -18,10 +18,11 @@ documentation: `/api/docs` when `EXPOSE_DOCS=true` and not in production (develo
 ## Endpoint groups
 | Group | Paths |
 |---|---|
-| Auth | `/auth/login`, `/auth/logout`, `/auth/me`, `/auth/password/change`, `/auth/sessions` |
+| Auth | `/auth/login`, `/auth/logout`, `/auth/me`, `/auth/password/change`, `/auth/sessions`, `/auth/sessions/{id}/revoke`; administrators: `/sessions`, `/sessions/{id}/revoke`, `/users/{id}/sessions/revoke` |
 | Users & roles | `/users`, `/users/{id}`, `/users/{id}/status|unlock|reset-password`, `/roles`, `/roles/{id}/permissions`, `/permissions` |
+| Branch | `/branch-profile` (GET; PUT by owner or SYSADMIN with reason) |
 | Approvals | `/approval-requests`, `/approval-requests/{id}`, `/approval-requests/{id}/decision|cancel` (decision returns PENDING with `approvals` / `required_approvals` until enough distinct approvers have approved) |
-| Settings | `/settings`, `/settings/{key}` (PUT), `/settings/public/runtime`, `/holidays`, `/document-templates` |
+| Settings | `/settings`, `/settings/{key}` (PUT), `/settings/public/runtime`, `/holidays`, `/document-templates` (+ `/placeholders`, `/{id}/preview?format=html|pdf`, `/{id}/logo`, `/{id}/activate`) |
 | Customers | `/customers`, `/customers/{id}`, `/customers/{id}/status|identifications|documents|history`, `/identifications/{iid}/verify|reveal` |
 | Items & inventory | `/items`, `/items/{id}`, `/items/{id}/photos|history|label|intake|movements|incidents|observations|disposal-requests|disposals`, `/item-categories`, `/storage-locations`, `/movements`, `/incidents`, `/stock-counts` |
 | Products | `/loan-products`, `/loan-products/{id}/submit|new-version|retire` |

@@ -2,7 +2,7 @@
 
 Status: **Implemented** = behaviour present in the backend service and API (and UI where applicable); where the evidence names a test, it is covered by an automated test — otherwise it is implemented but not separately tested; **Partial** = implemented with the stated gap; **Not implemented** = absent. Evidence names the module or test. Business policies remain configurable and unapproved — see OPEN_BUSINESS_DECISIONS.md.
 
-Summary: Implemented: 146, Partial: 9, Not implemented: 4, Won't (SRS): 1 (of 160 functional requirements).
+Summary: Implemented: 149, Partial: 6, Not implemented: 4, Won't (SRS): 1 (of 160 functional requirements).
 
 | ID | Title | Priority | Status | Evidence / gap |
 |---|---|---|---|---|
@@ -12,7 +12,7 @@ Summary: Implemented: 146, Partial: 9, Not implemented: 4, Won't (SRS): 1 (of 16
 | FR-AUTH-004 | Password reset | Must | Partial | Administrator reset with forced change implemented (test_temporary_password_must_be_changed). Self-service email reset not implemented (no email provider). |
 | FR-AUTH-005 | Role-based access control | Must | Implemented | core/deps.require on every route; test_every_route_has_permission_mapping |
 | FR-AUTH-006 | Permission management | Must | Implemented | auth.set_role_permissions/create_role (copy template, reason for sensitive, owner notified, sessions revoked on reduction); Settings → Roles |
-| FR-AUTH-007 | Session security | Must | Partial | HttpOnly SameSite cookies, Secure flag via SECURE_COOKIES, idle (15 min) and absolute (10 h) timeout, CSRF double-submit (test_csrf_required), own session list. Uses server-side opaque sessions instead of access/refresh token rotation; admin session list/revoke UI not built. |
+| FR-AUTH-007 | Session security | Must | Implemented | HttpOnly SameSite cookies, Secure flag via SECURE_COOKIES, idle (15 min) and absolute (10 h) timeout, CSRF double-submit (test_csrf_required). Active sessions page: users see their live sessions (this device marked) and end others; administrators (user.manage) see every live session in the branch, end one or sign a user out everywhere, with a reason, audited; ended sessions stop working at once (`test_sessions.py`). Deliberate design deviation: server-side opaque sessions instead of access/refresh token rotation — revocation is immediate and no token can outlive it (see SECURITY.md). |
 | FR-AUTH-008 | Login throttling and lockout | Must | Implemented | auth.check_rate + lockout after 5 failures; test_lockout_after_five_failures, test_login_rate_limit_per_user |
 | FR-AUTH-009 | Password policy | Must | Implemented | security.password_problems (length 12, deny-list), Argon2id |
 | FR-AUTH-010 | Multi-factor authentication | Should | Not implemented | MFA (TOTP) not implemented. |
@@ -143,7 +143,7 @@ Summary: Implemented: 146, Partial: 9, Not implemented: 4, Won't (SRS): 1 (of 16
 | FR-RPT-005 | Dashboard | Must | Implemented | reports/dashboard.build role-based indicators with definitions and as-of; values from report functions |
 | FR-RPT-006 | Export audit | Must | Implemented | report.export / report.view audit entries with filters and row count |
 | FR-RPT-007 | Background generation | Should | Not implemented | Background generation of large exports not implemented (synchronous). |
-| FR-DOC-001 | Template management | Must | Partial | Versioned templates per type/language with owner legal text (escaped), activation by another user. Layout is a fixed system template; no HTML editing or preview screen. |
+| FR-DOC-001 | Template management | Must | Implemented | Versioned templates per type/language on a fixed system layout (no HTML or template code accepted, AC1); owner legal text printed escaped and marked "Owner-supplied terms · version" (AC2); `{{placeholder}}` fields from a fixed list (unknown ones refused, values escaped); PNG/JPEG logo per draft version by its author; specimen preview (HTML in a sandboxed frame, PDF) of any version, never numbered or registered; activation by another user. `test_templates.py`. |
 | FR-DOC-002 | Pawn contract and pawn ticket | Must | Implemented | documents/* |
 | FR-DOC-003 | Repayment receipts | Must | Implemented | documents/* |
 | FR-DOC-004 | Renewal agreements | Must | Implemented | documents/* |
@@ -159,7 +159,7 @@ Summary: Implemented: 146, Partial: 9, Not implemented: 4, Won't (SRS): 1 (of 16
 | FR-CFG-004 | Loan terms and calendar | Must | Implemented | services/settings, services/products |
 | FR-CFG-005 | Approval thresholds | Must | Implemented | Thresholds and amount bands configurable and versioned (policy approval). Number of approvers per request type, currency and amount band via `approval.multi_approver_rules`; fixed on the request when raised; each approval an immutable `approval_decisions` row by a different eligible user; any rejection ends the request. `test_multi_approver.py`. |
 | FR-CFG-006 | Numbering | Must | Implemented | numbering.patterns technical setting; test_numbering_pattern_setting |
-| FR-CFG-007 | Business settings | Must | Partial | Branch profile seeded (no edit screen), currencies, payment methods, time zone, required fields, ID types, tolerance via settings. Business-date cut-off not implemented (SRS default disabled). |
+| FR-CFG-007 | Business settings | Must | Implemented | Branch profile (English/Khmer name, address, phone) edited by owner or technical administrator with a reason, audited before/after, printed on documents generated afterwards (`/branch-profile`, Settings → Branch profile). Currencies, payment methods, time zone, required fields, ID types, tolerance via validated settings. Business-date cut-off `business.date_cutoff` (HH:MM, 12:00 or later; unset by default as in the SRS): postings at or after it count for the next business date. `test_business_settings.py`. |
 | FR-CFG-008 | Document templates | Must | Implemented | services/settings, services/products |
 | FR-CFG-009 | User roles | Must | Implemented | services/settings, services/products |
 | FR-CFG-010 | Policy change approval | Must | Implemented | POLICY_CHANGE approval for products and policy settings, drafter ≠ approver; test_policy_change_requires_owner_approval |

@@ -1,4 +1,6 @@
 """/auth — sign in, sign out, current user, password change (SRS §9.2.1)."""
+import uuid
+
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import Field
 from sqlalchemy import select
@@ -76,9 +78,25 @@ def change_password(body: PasswordChangeIn, request: Request, actor: Actor = Dep
     return Response(status_code=204)
 
 
+def session_row(r: AuthSession, current_id=None) -> dict:
+    return {"id": str(r.id), "created_at": r.created_at.isoformat(), "last_seen_at": r.last_seen_at.isoformat(),
+            "expires_at": r.expires_at.isoformat(), "ip": str(r.ip) if r.ip else None, "user_agent": r.user_agent,
+            "is_current": r.id == current_id}
+
+
+class SessionRevokeIn(Strict):
+    reason: str = Field(min_length=3, max_length=500)
+
+
 @router.get("/sessions")
-def my_sessions(actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
-    rows = db.execute(select(AuthSession).where(AuthSession.user_id == actor.user_id, AuthSession.revoked_at.is_(None))
-                      .order_by(AuthSession.created_at.desc())).scalars()
-    return [{"id": str(r.id), "created_at": r.created_at.isoformat(), "last_seen_at": r.last_seen_at.isoformat(),
-             "ip": str(r.ip) if r.ip else None, "user_agent": r.user_agent} for r in rows]
+def my_sessions(request: Request, actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
+    rows = db.execute(svc.live_sessions_query([actor.user_id]).order_by(AuthSession.created_at.desc())).scalars()
+    return [session_row(r, request.state.session_id) for r in rows]
+
+
+@router.post("/sessions/{session_id}/revoke", status_code=204)
+def revoke_my_session(session_id: uuid.UUID, body: SessionRevokeIn, request: Request, actor: Actor = Depends(authenticated),
+                      db: Session = Depends(get_db, scope="function")):
+    """End one of your other sessions (for example a browser left signed in elsewhere)."""
+    svc.revoke_session(db, actor, session_id, body.reason, current_id=request.state.session_id, admin=False)
+    return Response(status_code=204)

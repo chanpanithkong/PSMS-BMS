@@ -3,7 +3,7 @@ import {
   ArrowLeftRight, BadgeCheck, BarChart3, Bell, Boxes, CalendarClock, CalendarDays, Coins, ContactRound, FileStack,
   FileText, FolderCog, Gavel, Gem, Hammer, HandCoins, History, Inbox, KeyRound, Landmark, LayoutDashboard, ListChecks,
   type LucideIcon, MapPin, MessageSquareText, PackageCheck, PackageOpen, PackagePlus, Percent, Receipt, RefreshCw,
-  ScrollText, ShieldAlert, ShieldCheck, SlidersHorizontal, Tags, TriangleAlert, Undo2, UserPlus, Users, Wallet,
+  MonitorSmartphone, ScrollText, ShieldAlert, ShieldCheck, SlidersHorizontal, Store, Tags, TriangleAlert, Undo2, UserPlus, Users, Wallet,
 } from "lucide-react";
 
 export interface NavItem { href: string; label: string; icon: LucideIcon; perms?: string[]; badge?: "notifications" | "approvals" }
@@ -61,8 +61,10 @@ export const NAV: NavSection[] = [
   ] },
   { key: "admin", label: "Administration", items: [
     { href: "/settings/users", label: "Users", icon: Users, perms: ["user.view"] },
+    { href: "/sessions", label: "Active sessions", icon: MonitorSmartphone, perms: ["user.manage"] },
     { href: "/settings/roles", label: "Roles & permissions", icon: KeyRound, perms: ["user.view"] },
     { href: "/settings/products", label: "Loan products", icon: Tags, perms: ["policy.view"] },
+    { href: "/settings/branch", label: "Branch profile", icon: Store, perms: ["settings.view"] },
     { href: "/settings/policies", label: "Policies", icon: SlidersHorizontal, perms: ["settings.view"] },
     { href: "/settings/categories", label: "Item categories", icon: FolderCog, perms: ["item.view"] },
     { href: "/settings/drawers", label: "Cash drawers", icon: Wallet, perms: ["settings.view"] },

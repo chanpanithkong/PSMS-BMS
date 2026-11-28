@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Bell, CalendarDays, Check, ChevronRight, ChevronsUpDown, KeyRound, Languages, LogOut, Maximize2, Minimize2, Moon, Palette, PanelLeft, Search, Sun, Type, Wallet } from "lucide-react";
+import { Bell, CalendarDays, Check, ChevronRight, ChevronsUpDown, KeyRound, Languages, LogOut, Maximize2, Minimize2, MonitorSmartphone, Moon, Palette, PanelLeft, Search, Sun, Type, Wallet } from "lucide-react";
 import { api } from "@/lib/api";
 import { KHMER_ENABLED, t } from "@/lib/i18n";
 import { NAV, ROLE_LABEL, navForPath } from "@/lib/nav";
@@ -190,6 +190,7 @@ function UserMenu({ collapsed }: { collapsed: boolean }) {
           <button key={v} aria-label={`${v} accent`} onClick={() => apply("accent", v)} className={cn("size-6 cursor-pointer rounded-full ring-offset-2 ring-offset-popover", accent === v && "ring-2 ring-foreground/60")} style={{ background: c }} />)}</div>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild><Link href="/account/password"><KeyRound /> {t("common.changePassword")}</Link></DropdownMenuItem>
+        <DropdownMenuItem asChild><Link href="/sessions"><MonitorSmartphone /> {t("common.sessions")}</Link></DropdownMenuItem>
         <DropdownMenuItem onSelect={() => logout()} className="text-danger focus:text-danger"><LogOut /> {t("common.signOut")}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

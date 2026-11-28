@@ -5,7 +5,7 @@ TECHNICAL keys: changed directly by settings.manage (SYSADMIN), versioned and au
 Unconfigured POLICY keys have no value; services needing them refuse with rule POLICY_NOT_CONFIGURED.
 """
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, time as dtime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Callable
 from zoneinfo import ZoneInfo, available_timezones
@@ -118,6 +118,18 @@ def _rates(v):
     return out
 
 
+def _cutoff(v):
+    if not isinstance(v, str) or len(v) != 5 or v[2] != ":":
+        raise ValueError('must be a time HH:MM, e.g. "18:00"')
+    try:
+        t = dtime.fromisoformat(v)
+    except ValueError:
+        raise ValueError('must be a time HH:MM, e.g. "18:00"') from None
+    if t < dtime(12, 0):
+        raise ValueError("cut-off must be 12:00 or later (postings after it count for the next business date)")
+    return v
+
+
 def _tz(v):
     if not isinstance(v, str) or v not in available_timezones():
         raise ValueError("must be an IANA time zone, e.g. Asia/Phnom_Penh")
@@ -179,6 +191,11 @@ CATALOGUE: dict[str, SettingDef] = {d.key: d for d in [
     SettingDef("business.timezone", "TECHNICAL", "Shop time zone", "Determines the business date.", _tz,
                "Asia/Phnom_Penh", "SRS AS-09 proposed default — confirm with technical administrator", "AS-09",
                "Technical administrator"),
+    SettingDef("business.date_cutoff", "TECHNICAL", "Business-date cut-off time",
+               "Postings at or after this local time count for the next business date (HH:MM, 12:00 or later). "
+               "Cashiers should close sessions before the cut-off.", _cutoff, None, None, "FR-CFG-007",
+               "Business Owner, Technical administrator",
+               "No cut-off: the business date is the calendar date in the shop time zone (SRS default)."),
     SettingDef("business.non_working_weekdays", "TECHNICAL", "Non-working weekdays",
                "Used with holidays for FOLLOWING_BUSINESS_DAY maturity adjustment.", _weekdays, [],
                "No non-working weekdays until the shop manager confirms (AS-10)", "AS-10", "Shop manager"),
@@ -354,6 +371,9 @@ def propose(db: Session, actor: Actor, key: str, value: Any, reason: str, legal_
 
 def activate_version(db: Session, actor: Actor, key: str, value: Any, reason: str, legal_ref: str | None,
                      approval=None, row: Setting | None = None) -> Setting:
+    if key in ("business.timezone", "business.date_cutoff"):
+        from app.core import deps
+        deps._tz_cache["tz"] = None          # the next request recomputes the business date with the new value
     prev = _current(db, key)
     if prev:
         prev.status = "RETIRED"
@@ -377,8 +397,16 @@ def business_timezone(db: Session) -> ZoneInfo:
     return ZoneInfo(get(db, "business.timezone", "Asia/Phnom_Penh"))
 
 
+def business_date_at(moment: datetime, tz: ZoneInfo, cutoff: str | None):
+    """FR-CFG-007: the calendar date in the shop time zone, moved to the next day at or after the cut-off."""
+    local = moment.astimezone(tz)
+    if cutoff and local.time() >= dtime.fromisoformat(cutoff):
+        return local.date() + timedelta(days=1)
+    return local.date()
+
+
 def business_date(db: Session):
-    return datetime.now(business_timezone(db)).date()
+    return business_date_at(datetime.now(timezone.utc), business_timezone(db), get(db, "business.date_cutoff"))
 
 
 def seed(db: Session) -> None:

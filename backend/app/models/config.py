@@ -167,6 +167,7 @@ class DocumentTemplate(IdMixin, CreatedMixin, Base):
     title: Mapped[str] = mapped_column(String(200))
     legal_text: Mapped[str] = mapped_column(Text, default="")   # owner-supplied block, escaped on render
     footer_text: Mapped[str] = mapped_column(Text, default="")
+    logo_file_id: Mapped[uuid.UUID | None] = uuid_fk("stored_files.id", nullable=True)     # PNG/JPEG, FR-DOC-001
     status: Mapped[str] = mapped_column(String(12), default="DRAFT")   # DRAFT | ACTIVE | RETIRED
     created_by: Mapped[uuid.UUID | None] = uuid_fk("users.id", nullable=True)
     activated_by: Mapped[uuid.UUID | None] = uuid_fk("users.id", nullable=True)

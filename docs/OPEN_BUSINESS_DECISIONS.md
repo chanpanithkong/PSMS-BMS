@@ -65,3 +65,5 @@ UI: every policy screen shows a status badge (`Unconfigured`, `Draft`, `Pending 
 **Opening float confirmation (FR-CSH-001).** `cash.opening_confirmation_required` is seeded **false**: floats from the previous closing are checked automatically, but a vault float opens on the cashier's own count. Owner to decide whether a second user must count every vault float. Opening differences use the same `cash.difference_tolerance` as closing.
 
 **Number of approvers (FR-CFG-005).** `approval.multi_approver_rules` is seeded **empty**: every request needs one approver. Owner to decide which request types and amounts need two (or more) different approvers, e.g. `[{"request_type": "LOAN_LIMIT", "currency": "USD", "min_amount": "5000.00", "approvers": 2}]`. A shop with fewer eligible staff than the rule requires cannot complete those requests.
+
+**Business-date cut-off (FR-CFG-007).** `business.date_cutoff` is **unset** (SRS default: disabled), so the business date is the calendar date in the shop time zone. If the owner sets one (e.g. "18:00"), postings at or after it count for the next business date, and cashier sessions should be closed before the cut-off.
