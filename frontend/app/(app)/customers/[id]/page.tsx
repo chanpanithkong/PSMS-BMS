@@ -1,0 +1,141 @@
+"use client";
+import Link from "next/link";
+import { use, useState } from "react";
+import { Eye, FileUp, Plus, ShieldAlert } from "lucide-react";
+import { toast } from "sonner";
+import { api, errorMessage, openFile } from "@/lib/api";
+import { useSession } from "@/lib/session";
+import { moneyMap } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Badge, Dialog, DialogContent, Input, NativeSelect, TBody, TD, TH, THead, TR, Table, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/primitives";
+import { DL, EmptyState, ErrorState, Field, Money, PageHeader, ReasonDialog, Section, StatusBadge, useApi } from "@/components/common";
+
+interface Ident { id: string; id_type: string; masked_number: string; issuer: string | null; issue_date: string | null; expiry_date: string | null; expired: boolean; verified: boolean; verification_method: string | null; duplicate_override: boolean }
+interface Profile {
+  id: string; customer_number: string; full_name_en: string; full_name_km: string | null; status: string; status_reason: string | null;
+  primary_phone: string | null; date_of_birth: string | null; address: string | null; gender: string | null; nationality: string | null;
+  occupation: string | null; notes: string | null; preferred_language: string; created_at: string; sensitive_visible: boolean;
+  contacts: { id: string; type: string; value: string; is_primary: boolean; consent_sms: boolean }[];
+  identifications: Ident[]; documents: { id: string; doc_type: string; is_sensitive: boolean; created_at: string }[];
+}
+interface Overview {
+  contracts: { id: string; contract_number: string | null; draft_number: string; status: string; condition: string | null; currency: string; principal: string; maturity_date: string | null; quote?: { total: string } | null }[];
+  payments: { id: string; receipt_number: string; payment_type: string; amount: string; currency: string; method: string; business_date: string; status: string }[];
+  renewals: { contract_id: string; renewal_no: number; renewal_date: string; new_maturity: string; amount_paid: string }[];
+  notices: { notice_number: string; notice_type: string; issued_at: string; delivery_method: string }[];
+  items: { id: string; item_number: string; description: string; status: string; assessed_value: string; currency: string }[];
+  outstanding_by_currency: Record<string, string>;
+}
+
+export default function CustomerProfile({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const { can, runtime } = useSession();
+  const { data: c, error, reload } = useApi<Profile>(`/customers/${id}`);
+  const { data: ov, reload: reloadOv } = useApi<Overview>(can("contract.view") ? `/customers/${id}/history` : null);
+  const [revealed, setRevealed] = useState<Record<string, string>>({});
+  const [revealFor, setRevealFor] = useState<string | null>(null);
+  const [statusOpen, setStatusOpen] = useState(false);
+  const [newStatus, setNewStatus] = useState("RESTRICTED");
+  const [idOpen, setIdOpen] = useState(false);
+  const [ident, setIdent] = useState({ id_type: "", id_number: "", expiry_date: "", verified: false, verification_method: "" });
+  if (error) return <ErrorState error={error} retry={reload} />;
+  if (!c) return null;
+
+  const upload = async (file: File) => {
+    const fd = new FormData();
+    fd.append("file", file); fd.append("doc_type", "ID_COPY"); fd.append("is_sensitive", "true");
+    try { await api.upload(`/customers/${id}/documents`, fd); toast.success("Document uploaded"); reload(); } catch (e) { toast.error(errorMessage(e)); }
+  };
+
+  return (
+    <>
+      <PageHeader title={c.full_name_en} crumbs={[{ label: "Customers", href: "/customers" }, { label: c.customer_number }]}
+        description={`${c.customer_number}${c.full_name_km ? " · " + c.full_name_km : ""} · registered ${c.created_at.slice(0, 10)}`}
+        actions={<>
+          <StatusBadge status={c.status} className="text-sm" />
+          {can("contract.create") && <Button asChild size="sm"><Link href={`/contracts/new?customer=${c.id}`}><Plus /> New contract</Link></Button>}
+          {can("item.create") && <Button asChild size="sm" variant="outline"><Link href={`/items/new?customer=${c.id}`}>Register item</Link></Button>}
+          {can("customer.status.manage") && <Button size="sm" variant="outline" onClick={() => setStatusOpen(true)}><ShieldAlert /> Change status</Button>}
+        </>} />
+      {c.status !== "ACTIVE" && <div className="mb-4 rounded-lg border border-warning/40 bg-warning/8 px-4 py-2 text-sm">Status <b>{c.status}</b>{c.status_reason && `: ${c.status_reason}`}</div>}
+      <div className="grid gap-4 xl:grid-cols-3">
+        <Section title="Profile" className="xl:col-span-2">
+          <DL cols={3} items={[["Primary phone", c.primary_phone], ["Date of birth", c.date_of_birth], ["Gender", c.gender], ["Nationality", c.nationality],
+            ["Occupation", c.occupation], ["Language", c.preferred_language === "km" ? "Khmer" : "English"], ["Address", c.address],
+            ["Outstanding (engine payoff)", ov ? moneyMap(ov.outstanding_by_currency) : "—"], ["Notes", c.notes]]} />
+          {!c.sensitive_visible && <p className="mt-3 text-xs text-muted-foreground">Some fields are masked for your role (FR-CUS-011).</p>}
+        </Section>
+        <Section title="Identification" actions={can("customer.edit") && (runtime?.id_types.length ?? 0) > 0 && <Button size="sm" variant="outline" onClick={() => { setIdent({ ...ident, id_type: runtime!.id_types[0] }); setIdOpen(true); }}><Plus /> Add</Button>}>
+          {c.identifications.length === 0 ? <p className="text-sm text-muted-foreground">No identification recorded.</p> :
+            <ul className="space-y-2">{c.identifications.map((i) => (
+              <li key={i.id} className="rounded-md border p-2.5 text-sm">
+                <div className="flex items-center justify-between gap-2"><b>{i.id_type}</b>
+                  <span className="flex gap-1">{i.verified ? <Badge tone="success">Verified</Badge> : <Badge tone="warning">Unverified</Badge>}{i.expired && <Badge tone="danger">Expired</Badge>}</span></div>
+                <div className="mt-1 flex items-center justify-between gap-2"><span className="tabular">{revealed[i.id] ?? i.masked_number}</span>
+                  {can("customer.id.view") && !revealed[i.id] && <Button size="sm" variant="ghost" onClick={() => setRevealFor(i.id)}><Eye /> Reveal</Button>}</div>
+                <p className="text-xs text-muted-foreground">{i.issuer ?? ""} {i.expiry_date && `· expires ${i.expiry_date}`}</p>
+                {!i.verified && can("customer.id.view") && can("customer.edit") && <Button size="sm" variant="link" className="h-auto p-0" onClick={async () => {
+                  try { await api.post(`/customers/${id}/identifications/${i.id}/verify`, { verification_method: "Original sighted" }); reload(); } catch (e) { toast.error(errorMessage(e)); }
+                }}>Mark verified</Button>}
+              </li>))}</ul>}
+        </Section>
+      </div>
+      <Tabs defaultValue="contracts" className="mt-5">
+        <TabsList><TabsTrigger value="contracts">Contracts ({ov?.contracts.length ?? 0})</TabsTrigger><TabsTrigger value="payments">Payments</TabsTrigger>
+          <TabsTrigger value="items">Items</TabsTrigger><TabsTrigger value="notices">Notices & renewals</TabsTrigger><TabsTrigger value="documents">Documents</TabsTrigger><TabsTrigger value="contacts">Contacts</TabsTrigger></TabsList>
+        <TabsContent value="contracts"><Section title="Contracts (all statuses)">
+          {!ov?.contracts.length ? <EmptyState title="No contracts" /> : <Table><THead><TR><TH>Contract</TH><TH>Status</TH><TH>Maturity</TH><TH className="text-right">Principal</TH><TH className="text-right">Payoff today</TH></TR></THead>
+            <TBody>{ov.contracts.map((k) => <TR key={k.id}><TD><Link className="font-medium text-primary hover:underline" href={`/contracts/${k.id}`}>{k.contract_number ?? k.draft_number}</Link></TD>
+              <TD className="space-x-1"><StatusBadge status={k.status} /><StatusBadge status={k.condition} /></TD><TD>{k.maturity_date ?? "—"}</TD>
+              <TD className="text-right"><Money value={k.principal} currency={k.currency} /></TD><TD className="text-right">{k.quote ? <Money value={k.quote.total} currency={k.currency} /> : "—"}</TD></TR>)}</TBody></Table>}
+        </Section></TabsContent>
+        <TabsContent value="payments"><Section title="Payment history">
+          {!ov?.payments.length ? <EmptyState title="No payments" /> : <Table><THead><TR><TH>Receipt</TH><TH>Date</TH><TH>Type</TH><TH>Method</TH><TH>Status</TH><TH className="text-right">Amount</TH></TR></THead>
+            <TBody>{ov.payments.map((p) => <TR key={p.id}><TD><Link className="text-primary hover:underline" href={`/payments/${p.id}`}>{p.receipt_number}</Link></TD><TD>{p.business_date}</TD><TD>{p.payment_type}</TD><TD>{p.method}</TD><TD><StatusBadge status={p.status} /></TD><TD className="text-right"><Money value={p.amount} currency={p.currency} /></TD></TR>)}</TBody></Table>}
+        </Section></TabsContent>
+        <TabsContent value="items"><Section title="Items pledged">
+          {!ov?.items.length ? <EmptyState title="No items" /> : <Table><THead><TR><TH>Item</TH><TH>Description</TH><TH>Status</TH><TH className="text-right">Collateral value</TH></TR></THead>
+            <TBody>{ov.items.map((i) => <TR key={i.id}><TD><Link className="text-primary hover:underline" href={`/items/${i.id}`}>{i.item_number}</Link></TD><TD>{i.description}</TD><TD><StatusBadge status={i.status} /></TD><TD className="text-right"><Money value={i.assessed_value} currency={i.currency} /></TD></TR>)}</TBody></Table>}
+        </Section></TabsContent>
+        <TabsContent value="notices"><Section title="Notices and renewals">
+          <ul className="space-y-1.5 text-sm">{ov?.notices.map((n) => <li key={n.notice_number}>{n.issued_at.slice(0, 10)} · notice {n.notice_number} ({n.notice_type}, {n.delivery_method})</li>)}
+            {ov?.renewals.map((r) => <li key={r.contract_id + r.renewal_no}>{r.renewal_date} · renewal #{r.renewal_no}, new maturity {r.new_maturity}, paid <Money value={r.amount_paid} /></li>)}
+            {!ov?.notices.length && !ov?.renewals.length && <li className="text-muted-foreground">None recorded.</li>}</ul>
+        </Section></TabsContent>
+        <TabsContent value="documents"><Section title="Customer documents" description="JPEG, PNG or PDF up to 10 MB. Files are private; downloads of sensitive documents are audited."
+          actions={can("customer.edit") && <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm hover:bg-accent"><FileUp className="size-4" /> Upload
+            <input type="file" className="sr-only" accept="image/jpeg,image/png,application/pdf" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} /></label>}>
+          {!c.documents.length ? <EmptyState title="No documents" /> : <ul className="divide-y">{c.documents.map((d) => <li key={d.id} className="flex items-center justify-between py-2 text-sm">
+            <span>{d.doc_type} · {d.created_at.slice(0, 10)} {d.is_sensitive && <Badge tone="warning">Sensitive</Badge>}</span>
+            <Button size="sm" variant="outline" onClick={() => openFile(`/customers/${id}/documents/${d.id}/file`).catch((e) => toast.error(errorMessage(e)))}>Open</Button></li>)}</ul>}
+        </Section></TabsContent>
+        <TabsContent value="contacts"><Section title="Contacts">
+          <ul className="space-y-1 text-sm">{c.contacts.map((x) => <li key={x.id}>{x.type}: {x.value} {x.is_primary && <Badge tone="primary">Primary</Badge>} {x.consent_sms && <Badge>SMS consent</Badge>}</li>)}</ul>
+        </Section></TabsContent>
+      </Tabs>
+      <ReasonDialog open={!!revealFor} onOpenChange={(o) => !o && setRevealFor(null)} title="Reveal identification number" description="Full ID access is audited (NFR-PRIV-002)." submitLabel="Reveal"
+        onSubmit={async (reason) => { const r = await api.post<{ id_number: string }>(`/customers/${id}/identifications/${revealFor}/reveal`, { reason }); setRevealed((s) => ({ ...s, [revealFor!]: r.id_number })); }} />
+      <Dialog open={statusOpen} onOpenChange={setStatusOpen}><DialogContent title="Change customer status" description="Blocked customers cannot receive new contracts; restricted customers require approval (BR-CUS-003).">
+        <Field label="New status"><NativeSelect value={newStatus} onChange={(e) => setNewStatus(e.target.value)}>{["ACTIVE", "RESTRICTED", "BLOCKED", "INACTIVE", "DECEASED"].map((s) => <option key={s}>{s}</option>)}</NativeSelect></Field>
+        <StatusReason onSubmit={async (reason) => { await api.post(`/customers/${id}/status`, { status: newStatus, reason }); setStatusOpen(false); toast.success("Status updated"); reload(); reloadOv(); }} />
+      </DialogContent></Dialog>
+      <Dialog open={idOpen} onOpenChange={setIdOpen}><DialogContent title="Add identification">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Type"><NativeSelect value={ident.id_type} onChange={(e) => setIdent({ ...ident, id_type: e.target.value })}>{runtime?.id_types.map((t) => <option key={t}>{t}</option>)}</NativeSelect></Field>
+          <Field label="Number"><Input autoComplete="off" value={ident.id_number} onChange={(e) => setIdent({ ...ident, id_number: e.target.value })} /></Field>
+          <Field label="Expiry date"><Input type="date" value={ident.expiry_date} onChange={(e) => setIdent({ ...ident, expiry_date: e.target.value })} /></Field>
+          {can("customer.id.view") && <label className="flex items-end gap-2 text-sm"><input type="checkbox" checked={ident.verified} onChange={(e) => setIdent({ ...ident, verified: e.target.checked, verification_method: "Original sighted" })} /> Verified</label>}
+        </div>
+        <div className="flex justify-end"><Button onClick={async () => {
+          try { await api.post(`/customers/${id}/identifications`, { ...ident, expiry_date: ident.expiry_date || null, verification_method: ident.verification_method || null }); setIdOpen(false); reload(); }
+          catch (e) { toast.error(errorMessage(e)); } }}>Save</Button></div>
+      </DialogContent></Dialog>
+    </>
+  );
+}
+
+function StatusReason({ onSubmit }: { onSubmit: (r: string) => Promise<void> }) {
+  const [r, setR] = useState("");
+  return <><Field label="Reason" required><Input value={r} onChange={(e) => setR(e.target.value)} /></Field>
+    <div className="flex justify-end"><Button disabled={r.trim().length < 3} onClick={() => onSubmit(r).catch((e) => toast.error(errorMessage(e)))}>Save status</Button></div></>;
+}

@@ -1,0 +1,649 @@
+"""Maturity/overdue, forfeiture & disposal, cashier, documents, search, dashboard, jobs, calendar, templates
+(SRS §9.2.10–9.2.13)."""
+import uuid
+from datetime import date, datetime, timezone
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import Response
+from pydantic import Field
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from app.api.v1.common import PageParams, Strict, paginate, row
+from app.core import idempotency as idem
+from app.core.audit import audit
+from app.core.context import Actor
+from app.core.db import get_db
+from app.core.deps import authenticated, idempotency_key, require
+from app.core.errors import ApiError, not_found
+from app.core.money import DecimalStr, ZERO
+from app.models.auth import User
+from app.models.cash import CashierSession, CashMovement, CashReconciliation, CashTransfer
+from app.models.config import CashDrawer, DocumentTemplate, Holiday
+from app.models.contracts import (ContractItem, CustomerNotice, DisposalApproval, DisposalProceeds, ForfeitureReview,
+                                  ItemDisposal, PawnContract)
+from app.models.customers import ContactLog, Customer, CustomerContact
+from app.models.items import PawnItem
+from app.models.system import DailyEvaluation, DocumentRecord
+from app.services import cash as cash_svc
+from app.services import collections as col_svc
+from app.services import contracts as contracts_svc
+from app.services import customers as customers_svc
+from app.services import forfeiture as forf_svc
+from app.services import items as items_svc
+
+router = APIRouter()
+
+
+class ReasonIn(Strict):
+    reason: str = Field(min_length=3, max_length=1000)
+
+
+# ------------------------------------------------------------------------------------------------ maturity / overdue
+
+
+@router.get("/collections/maturing", tags=["Maturity and Overdue"])
+def maturing(days: int = Query(7, ge=0, le=90), params: PageParams = Depends(),
+             actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db)):
+    return paginate(db, col_svc.maturing_query(actor, days), params, lambda c: col_svc.collection_row(db, actor, c))
+
+
+@router.get("/collections/overdue", tags=["Maturity and Overdue"])
+def overdue(min_days: int | None = Query(None, ge=0), max_days: int | None = Query(None, ge=0), include_grace: bool = False,
+            params: PageParams = Depends(), actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db)):
+    return paginate(db, col_svc.overdue_query(actor, min_days, max_days, include_grace), params,
+                    lambda c: col_svc.collection_row(db, actor, c))
+
+
+class ContactIn(Strict):
+    channel: str = Field(pattern="^(PHONE|SMS|VISIT|LETTER|EMAIL|OTHER)$")
+    outcome: str = Field(min_length=2, max_length=40)
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+@router.post("/contracts/{contract_id}/contact-logs", status_code=201, tags=["Maturity and Overdue"])
+def contact(contract_id: uuid.UUID, body: ContactIn, actor: Actor = Depends(require("collections.record")),
+            db: Session = Depends(get_db)):
+    log = col_svc.log_contact(db, actor, contract_id, body.channel, body.outcome, body.notes)
+    return row(log, ["id", "channel", "outcome", "notes", "contacted_at"])
+
+
+@router.get("/contact-logs", tags=["Maturity and Overdue"])
+def contact_logs(contract_id: uuid.UUID | None = None, customer_id: uuid.UUID | None = None, params: PageParams = Depends(),
+                 actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db)):
+    stmt = select(ContactLog).where(ContactLog.branch_id.in_(actor.branch_ids))
+    if contract_id:
+        stmt = stmt.where(ContactLog.contract_id == contract_id)
+    if customer_id:
+        stmt = stmt.where(ContactLog.customer_id == customer_id)
+    users = dict(db.execute(select(User.id, User.display_name)).all())
+
+    def ser(l):
+        c = db.get(PawnContract, l.contract_id) if l.contract_id else None
+        return row(l, ["id", "contract_id", "customer_id", "channel", "outcome", "notes", "contacted_at"],
+                   user=users.get(l.user_id), contract_number=c.contract_number if c else None)
+    return paginate(db, stmt, params, ser, None, ContactLog.contacted_at.desc())
+
+
+class NoticeIn(Strict):
+    notice_type: str = Field(pattern="^(MATURITY|OVERDUE|FINAL_PRE_FORFEITURE|OTHER)$")
+    delivery_method: str = Field(pattern="^(HAND|POST|SMS|EMAIL|PHONE|OTHER)$")
+    recipient: str | None = Field(default=None, max_length=200)
+    delivered: bool = False
+    delivery_evidence: str | None = Field(default=None, max_length=1000)
+    language: str = Field(default="en", pattern="^(en|km)$")
+
+
+def _notice(db, n: CustomerNotice) -> dict:
+    c = db.get(PawnContract, n.contract_id)
+    return row(n, ["id", "contract_id", "notice_number", "notice_type", "delivery_method", "recipient", "issued_at",
+                   "delivered_at", "delivery_evidence", "document_record_id"], contract_number=c.contract_number)
+
+
+@router.post("/contracts/{contract_id}/notices", status_code=201, tags=["Maturity and Overdue"])
+def notice(contract_id: uuid.UUID, body: NoticeIn, actor: Actor = Depends(require("notice.issue")), db: Session = Depends(get_db)):
+    n = col_svc.issue_notice(db, actor, contract_id, body.notice_type, body.delivery_method, body.recipient, body.delivered,
+                             body.delivery_evidence, body.language)
+    return _notice(db, n)
+
+
+@router.get("/notices", tags=["Maturity and Overdue"])
+def notices(contract_id: uuid.UUID | None = None, params: PageParams = Depends(),
+            actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db)):
+    stmt = select(CustomerNotice).join(PawnContract).where(PawnContract.branch_id.in_(actor.branch_ids))
+    if contract_id:
+        stmt = stmt.where(CustomerNotice.contract_id == contract_id)
+    return paginate(db, stmt, params, lambda n: _notice(db, n), None, CustomerNotice.issued_at.desc())
+
+
+class DeliveryIn(Strict):
+    evidence: str = Field(min_length=3, max_length=1000)
+
+
+@router.post("/notices/{notice_id}/delivery", tags=["Maturity and Overdue"])
+def notice_delivery(notice_id: uuid.UUID, body: DeliveryIn, actor: Actor = Depends(require("notice.issue")),
+                    db: Session = Depends(get_db)):
+    return _notice(db, col_svc.record_delivery(db, actor, notice_id, body.evidence))
+
+
+class ArrangementIn(Strict):
+    until: date
+    terms: str = Field(min_length=3, max_length=2000)
+
+
+@router.post("/contracts/{contract_id}/arrangements", status_code=201, tags=["Maturity and Overdue"])
+def arrangement(contract_id: uuid.UUID, body: ArrangementIn, actor: Actor = Depends(require("collections.arrangement")),
+                db: Session = Depends(get_db)):
+    req = col_svc.request_arrangement(db, actor, contract_id, body.until, body.terms)
+    return {"approval_request_id": str(req.id)}
+
+
+class EvaluationIn(Strict):
+    business_date: date | None = None
+
+
+@router.post("/jobs/daily-evaluation", status_code=202, tags=["Maturity and Overdue"])
+def run_evaluation(body: EvaluationIn, actor: Actor = Depends(require("system.jobs.run")), db: Session = Depends(get_db)):
+    return col_svc.daily_evaluation(db, actor, actor.branch_id, body.business_date or actor.business_date, "MANUAL")
+
+
+@router.get("/jobs/daily-evaluation", tags=["Maturity and Overdue"])
+def evaluations(actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db)):
+    rows = db.execute(select(DailyEvaluation).where(DailyEvaluation.branch_id == actor.branch_id)
+                      .order_by(DailyEvaluation.business_date.desc()).limit(30)).scalars()
+    return [row(r, ["business_date", "counts", "integrity", "triggered_by", "created_at"]) for r in rows]
+
+
+# ------------------------------------------------------------------------------------------------ forfeiture and disposal
+
+
+@router.get("/forfeiture/eligible", tags=["Forfeiture and Disposal"])
+def eligible(actor: Actor = Depends(require("forfeiture.view")), db: Session = Depends(get_db)):
+    from app.services import settings as settings_svc
+    return {"policy": settings_svc.get(db, "forfeiture.policy"), "contracts": col_svc.eligible_contracts(db, actor)}
+
+
+class ReviewIn(Strict):
+    legal_check_reference: str | None = Field(default=None, max_length=500)
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+def _review(db, r: ForfeitureReview) -> dict:
+    c = db.get(PawnContract, r.contract_id)
+    return row(r, ["id", "contract_id", "status", "legal_check_reference", "notes", "outstanding_at_forfeiture",
+                   "eligibility_snapshot", "approval_request_id", "created_at", "decided_at"],
+               contract_number=c.contract_number, contract_status=c.status)
+
+
+@router.post("/contracts/{contract_id}/forfeiture-reviews", status_code=201, tags=["Forfeiture and Disposal"])
+def open_review(contract_id: uuid.UUID, body: ReviewIn, actor: Actor = Depends(require("forfeiture.request")),
+                db: Session = Depends(get_db)):
+    return _review(db, forf_svc.open_review(db, actor, contract_id, body.legal_check_reference, body.notes))
+
+
+@router.get("/forfeiture/reviews", tags=["Forfeiture and Disposal"])
+def reviews(status: str | None = None, params: PageParams = Depends(), actor: Actor = Depends(require("forfeiture.view")),
+            db: Session = Depends(get_db)):
+    stmt = select(ForfeitureReview).join(PawnContract).where(PawnContract.branch_id.in_(actor.branch_ids))
+    if status:
+        stmt = stmt.where(ForfeitureReview.status == status)
+    return paginate(db, stmt, params, lambda r: _review(db, r), None, ForfeitureReview.created_at.desc())
+
+
+@router.get("/forfeiture/items", tags=["Forfeiture and Disposal"])
+def forfeited_items(params: PageParams = Depends(), actor: Actor = Depends(require("forfeiture.view")),
+                    db: Session = Depends(get_db)):
+    stmt = select(PawnItem).where(PawnItem.branch_id.in_(actor.branch_ids),
+                                  PawnItem.status.in_(("FORFEITED", "DISPOSAL_APPROVED")))
+
+    def ser(it):
+        out = items_svc.serialize(db, actor, it)
+        da = db.execute(select(DisposalApproval).where(DisposalApproval.item_id == it.id)
+                        .order_by(DisposalApproval.created_at.desc())).scalars().first()
+        out["disposal_approval"] = row(da, ["id", "method", "minimum_price", "status", "approval_request_id"]) if da else None
+        return out
+    return paginate(db, stmt, params, ser, None, PawnItem.created_at)
+
+
+class DisposalRequestIn(Strict):
+    method: str
+    minimum_price: DecimalStr
+    valuation_basis: str = Field(min_length=3, max_length=1000)
+    reason: str = Field(min_length=3, max_length=1000)
+
+
+@router.post("/items/{item_id}/disposal-requests", status_code=201, tags=["Forfeiture and Disposal"])
+def disposal_request(item_id: uuid.UUID, body: DisposalRequestIn, actor: Actor = Depends(require("disposal.request")),
+                     db: Session = Depends(get_db)):
+    da = forf_svc.request_disposal(db, actor, item_id, body.method, body.minimum_price, body.valuation_basis, body.reason)
+    return row(da, ["id", "method", "minimum_price", "status", "approval_request_id"])
+
+
+class DisposalIn(Strict):
+    disposed_at: date | None = None
+    sale_price: DecimalStr
+    costs: DecimalStr = ZERO
+    buyer: dict | None = None
+    proceeds_method: str
+    cashier_session_id: uuid.UUID | None = None
+    reference: str | None = None
+    handover_by: uuid.UUID | None = None
+
+
+@router.post("/items/{item_id}/disposals", status_code=201, tags=["Forfeiture and Disposal"])
+def record_disposal(item_id: uuid.UUID, body: DisposalIn, request: Request, key: str = Depends(idempotency_key),
+                    actor: Actor = Depends(require("disposal.record")), db: Session = Depends(get_db)):
+    replay = idem.begin(db, actor, key, request.url.path, body.model_dump())
+    if replay:
+        return replay
+    return idem.finish(db, actor, key, 201, forf_svc.record_disposal(db, actor, item_id, body.model_dump()))
+
+
+@router.get("/disposals", tags=["Forfeiture and Disposal"])
+def disposals(params: PageParams = Depends(), actor: Actor = Depends(require("forfeiture.view")), db: Session = Depends(get_db)):
+    stmt = (select(ItemDisposal, DisposalProceeds, PawnItem).join(DisposalProceeds, DisposalProceeds.item_disposal_id == ItemDisposal.id)
+            .join(PawnItem, PawnItem.id == ItemDisposal.item_id).where(PawnItem.branch_id.in_(actor.branch_ids)))
+
+    def ser(r):
+        d, p, it = r
+        return {"disposal_number": d.disposal_number, "item_number": it.item_number, "item_id": str(it.id),
+                "method": d.method, "disposed_at": d.disposed_at.isoformat(), "sale_price": str(d.sale_price),
+                "costs": str(d.costs), "proceeds": str(p.amount), "currency": p.currency,
+                "outstanding_apportioned": str(p.outstanding_apportioned), "surplus_deficit": str(p.surplus_deficit),
+                "surplus_handling": p.surplus_handling, "receipt_number": p.receipt_number}
+    return paginate(db, stmt, params, ser, None, ItemDisposal.created_at.desc())
+
+
+# ------------------------------------------------------------------------------------------------ cashier
+
+
+class DrawerIn(Strict):
+    code: str = Field(min_length=1, max_length=20)
+    name: str = Field(min_length=1, max_length=100)
+    currency: str = Field(min_length=3, max_length=3)
+    is_active: bool = True
+
+
+@router.get("/cash-drawers", tags=["Cashier"])
+def drawers(actor: Actor = Depends(authenticated), db: Session = Depends(get_db)):
+    if not (actor.can("cash.session.open") or actor.can("cash.view") or actor.can("settings.manage")):
+        raise ApiError(403, "PERMISSION_DENIED", "Requires cashier or cash view permission")
+    out = []
+    for d in db.execute(select(CashDrawer).where(CashDrawer.branch_id.in_(actor.branch_ids)).order_by(CashDrawer.code)).scalars():
+        s = db.execute(select(CashierSession).where(CashierSession.drawer_id == d.id,
+                                                    CashierSession.status.in_(("OPEN", "REOPENED", "PENDING_APPROVAL")))).scalar_one_or_none()
+        out.append(row(d, ["id", "code", "name", "currency", "is_active"],
+                       session={"id": str(s.id), "status": s.status, "cashier_id": str(s.cashier_id)} if s else None))
+    return out
+
+
+@router.post("/cash-drawers", status_code=201, tags=["Cashier"])
+def create_drawer(body: DrawerIn, actor: Actor = Depends(require("settings.manage", "policy.manage", any_of=True)),
+                  db: Session = Depends(get_db)):
+    d = cash_svc.save_drawer(db, actor, body.code, body.name, body.currency, body.is_active)
+    return row(d, ["id", "code", "name", "currency", "is_active"])
+
+
+@router.put("/cash-drawers/{drawer_id}", tags=["Cashier"])
+def update_drawer(drawer_id: uuid.UUID, body: DrawerIn, actor: Actor = Depends(require("settings.manage", "policy.manage", any_of=True)),
+                  db: Session = Depends(get_db)):
+    d = cash_svc.save_drawer(db, actor, body.code, body.name, body.currency, body.is_active, drawer_id)
+    return row(d, ["id", "code", "name", "currency", "is_active"])
+
+
+class OpenSessionIn(Strict):
+    drawer_id: uuid.UUID
+    opening_amount: DecimalStr
+    opening_source: str
+    denominations: dict[str, int] | None = None
+
+
+def _session(db: Session, actor: Actor, s: CashierSession, detail: bool = False) -> dict:
+    from app.services import settings as settings_svc
+    cashier = db.get(User, s.cashier_id)
+    drawer = db.get(CashDrawer, s.drawer_id)
+    blind = bool(settings_svc.get(db, "cash.blind_count", False)) and s.status in cash_svc.OPEN_STATES and s.cashier_id == actor.user_id
+    out = row(s, ["id", "session_number", "currency", "business_date", "opening_amount", "opening_source", "status",
+                  "opened_at", "closed_at", "reopen_count", "opening_denominations"],
+              cashier={"id": str(cashier.id), "name": cashier.display_name}, drawer={"id": str(drawer.id), "code": drawer.code,
+                                                                                    "name": drawer.name},
+              is_mine=s.cashier_id == actor.user_id, blind_count=blind)
+    summ = cash_svc.summary(db, s)
+    if blind:
+        summ = {k: v for k, v in summ.items() if k not in ("expected",)}
+    out["summary"] = summ
+    if detail:
+        out["movements"] = [row(m, ["id", "direction", "purpose", "amount", "source_type", "contract_id", "reference",
+                                    "occurred_at", "business_date"])
+                            for m in db.execute(select(CashMovement).where(CashMovement.session_id == s.id)
+                                                .order_by(CashMovement.id.desc())).scalars()]
+        out["reconciliations"] = [row(r, ["id", "sequence", "expected_amount", "counted_amount", "difference", "tolerance",
+                                          "status", "explanation", "approval_request_id", "reconciled_at", "denominations"])
+                                  for r in db.execute(select(CashReconciliation).where(CashReconciliation.session_id == s.id)
+                                                      .order_by(CashReconciliation.sequence)).scalars()]
+        if blind:
+            for r in out["reconciliations"]:
+                r.pop("expected_amount", None)
+    return out
+
+
+@router.get("/cashier-sessions/current", tags=["Cashier"])
+def current_session(actor: Actor = Depends(authenticated), db: Session = Depends(get_db)):
+    s = db.execute(select(CashierSession).where(CashierSession.cashier_id == actor.user_id,
+                                                CashierSession.status.in_(("OPEN", "REOPENED", "PENDING_APPROVAL")))).scalar_one_or_none()
+    return _session(db, actor, s, detail=True) if s else None
+
+
+@router.post("/cashier-sessions", status_code=201, tags=["Cashier"])
+def open_session(body: OpenSessionIn, actor: Actor = Depends(require("cash.session.open")), db: Session = Depends(get_db)):
+    s = cash_svc.open_session(db, actor, body.drawer_id, body.opening_amount, body.opening_source, body.denominations)
+    return _session(db, actor, s, True)
+
+
+@router.get("/cashier-sessions", tags=["Cashier"])
+def list_sessions(business_date: date | None = None, cashier_id: uuid.UUID | None = None, status: str | None = None,
+                  params: PageParams = Depends(), actor: Actor = Depends(require("cash.view", "cash.session.view", any_of=True)),
+                  db: Session = Depends(get_db)):
+    stmt = select(CashierSession).where(CashierSession.branch_id.in_(actor.branch_ids))
+    if not actor.can("cash.view"):
+        stmt = stmt.where(CashierSession.cashier_id == actor.user_id)
+    if business_date:
+        stmt = stmt.where(CashierSession.business_date == business_date)
+    if cashier_id:
+        stmt = stmt.where(CashierSession.cashier_id == cashier_id)
+    if status:
+        stmt = stmt.where(CashierSession.status == status)
+    return paginate(db, stmt, params, lambda s: _session(db, actor, s), None, CashierSession.opened_at.desc())
+
+
+@router.get("/cashier-sessions/{session_id}", tags=["Cashier"])
+def get_session(session_id: uuid.UUID, actor: Actor = Depends(require("cash.view", "cash.session.view", any_of=True)),
+                db: Session = Depends(get_db)):
+    s = db.get(CashierSession, session_id)
+    if s is None or s.branch_id not in actor.branch_ids or (not actor.can("cash.view") and s.cashier_id != actor.user_id):
+        raise not_found("Cashier session")
+    return _session(db, actor, s, True)
+
+
+class CloseIn(Strict):
+    counted_amount: DecimalStr
+    denominations: dict[str, int] | None = None
+    explanation: str | None = Field(default=None, max_length=1000)
+
+
+@router.post("/cashier-sessions/{session_id}/close", tags=["Cashier"])
+def close_session(session_id: uuid.UUID, body: CloseIn, request: Request, key: str = Depends(idempotency_key),
+                  actor: Actor = Depends(require("cash.session.close")), db: Session = Depends(get_db)):
+    replay = idem.begin(db, actor, key, request.url.path, body.model_dump())
+    if replay:
+        return replay
+    s = cash_svc.close_session(db, actor, session_id, body.counted_amount, body.denominations, body.explanation)
+    return idem.finish(db, actor, key, 200, _session(db, actor, s, True))
+
+
+@router.post("/cashier-sessions/{session_id}/reopen", status_code=201, tags=["Cashier"])
+def reopen(session_id: uuid.UUID, body: ReasonIn, actor: Actor = Depends(require("cash.session.reopen.request")),
+           db: Session = Depends(get_db)):
+    req = cash_svc.request_reopen(db, actor, session_id, body.reason)
+    return {"approval_request_id": str(req.id)}
+
+
+class TransferIn(Strict):
+    from_type: str = Field(pattern="^(SESSION|VAULT|BANK)$")
+    to_type: str = Field(pattern="^(SESSION|VAULT|BANK)$")
+    amount: DecimalStr
+    currency: str = Field(min_length=3, max_length=3)
+    from_session_id: uuid.UUID | None = None
+    to_session_id: uuid.UUID | None = None
+    reference: str | None = Field(default=None, max_length=100)
+    notes: str | None = Field(default=None, max_length=1000)
+
+
+def _transfer(db, t: CashTransfer) -> dict:
+    names = dict(db.execute(select(User.id, User.display_name)).all())
+    sess = {s.id: s.session_number for s in db.execute(select(CashierSession).where(
+        CashierSession.id.in_([x for x in (t.from_session_id, t.to_session_id) if x] or [uuid.uuid4()]))).scalars()}
+    return row(t, ["id", "transfer_number", "from_type", "to_type", "amount", "currency", "reference", "notes", "status",
+                   "created_at", "confirmed_at", "approval_request_id", "from_session_id", "to_session_id", "sent_by"],
+               sent_by_name=names.get(t.sent_by), received_by_name=names.get(t.received_by),
+               from_session=sess.get(t.from_session_id), to_session=sess.get(t.to_session_id))
+
+
+@router.post("/cash-transfers", status_code=201, tags=["Cashier"])
+def transfer(body: TransferIn, request: Request, key: str = Depends(idempotency_key),
+             actor: Actor = Depends(require("cash.transfer.request")), db: Session = Depends(get_db)):
+    replay = idem.begin(db, actor, key, request.url.path, body.model_dump())
+    if replay:
+        return replay
+    t = cash_svc.request_transfer(db, actor, body.from_type, body.to_type, body.amount, body.currency, body.from_session_id,
+                                  body.to_session_id, body.reference, body.notes)
+    return idem.finish(db, actor, key, 201, _transfer(db, t))
+
+
+@router.get("/cash-transfers", tags=["Cashier"])
+def transfers(status: str | None = None, params: PageParams = Depends(),
+              actor: Actor = Depends(require("cash.view", "cash.transfer.request", "cash.transfer.confirm", any_of=True)),
+              db: Session = Depends(get_db)):
+    stmt = select(CashTransfer).where(CashTransfer.branch_id.in_(actor.branch_ids))
+    if status:
+        stmt = stmt.where(CashTransfer.status.in_(status.split(",")))
+    return paginate(db, stmt, params, lambda t: _transfer(db, t), None, CashTransfer.created_at.desc())
+
+
+@router.post("/cash-transfers/{transfer_id}/confirm", tags=["Cashier"])
+def confirm_transfer(transfer_id: uuid.UUID, request: Request, key: str = Depends(idempotency_key),
+                     actor: Actor = Depends(require("cash.transfer.confirm")), db: Session = Depends(get_db)):
+    replay = idem.begin(db, actor, key, request.url.path, {"transfer_id": str(transfer_id)})
+    if replay:
+        return replay
+    return idem.finish(db, actor, key, 200, _transfer(db, cash_svc.confirm_transfer(db, actor, transfer_id)))
+
+
+@router.post("/cash-transfers/{transfer_id}/cancel", tags=["Cashier"])
+def cancel_transfer(transfer_id: uuid.UUID, body: ReasonIn,
+                    actor: Actor = Depends(require("cash.transfer.request", "cash.transfer.approve", any_of=True)),
+                    db: Session = Depends(get_db)):
+    return _transfer(db, cash_svc.cancel_transfer(db, actor, transfer_id, body.reason))
+
+
+@router.get("/reconciliations/daily", tags=["Cashier"])
+def daily_reconciliation(business_date: date | None = None, actor: Actor = Depends(require("cash.view")),
+                         db: Session = Depends(get_db)):
+    from app.reports import catalogue
+    return catalogue.run(db, actor, "RPT-12", {"business_date": (business_date or actor.business_date).isoformat()})
+
+
+# ------------------------------------------------------------------------------------------------ documents
+
+
+def _doc(db, d: DocumentRecord) -> dict:
+    c = db.get(PawnContract, d.contract_id) if d.contract_id else None
+    u = db.get(User, d.generated_by)
+    return row(d, ["id", "document_number", "doc_type", "contract_id", "entity_type", "entity_id", "template_version",
+                   "language", "sha256", "generated_at", "is_reprint", "original_id"],
+               contract_number=c.contract_number if c else None, generated_by=u.display_name if u else None)
+
+
+@router.get("/documents", tags=["Documents"])
+def documents(contract_id: uuid.UUID | None = None, entity_id: uuid.UUID | None = None, doc_type: str | None = None,
+              params: PageParams = Depends(), actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db)):
+    stmt = select(DocumentRecord).where(DocumentRecord.branch_id.in_(actor.branch_ids))
+    if contract_id:
+        stmt = stmt.where(DocumentRecord.contract_id == contract_id)
+    if entity_id:
+        stmt = stmt.where(DocumentRecord.entity_id == entity_id)
+    if doc_type:
+        stmt = stmt.where(DocumentRecord.doc_type == doc_type)
+    return paginate(db, stmt, params, lambda d: _doc(db, d), None, DocumentRecord.generated_at.desc())
+
+
+@router.get("/documents/{doc_id}/pdf", tags=["Documents"])
+def document_pdf(doc_id: uuid.UUID, actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db)):
+    from app.documents import service as doc_svc
+    d = db.get(DocumentRecord, doc_id)
+    if d is None or d.branch_id not in actor.branch_ids:
+        raise not_found("Document")
+    audit(db, actor, "document.view", entity_type="document", entity_id=d.id, contract_id=d.contract_id)
+    return Response(doc_svc.pdf_bytes(db, d), media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="{d.document_number}.pdf"', "Cache-Control": "no-store"})
+
+
+@router.post("/documents/{doc_id}/reprint", status_code=201, tags=["Documents"])
+def reprint(doc_id: uuid.UUID, actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db)):
+    from app.documents import service as doc_svc
+    return _doc(db, doc_svc.reprint(db, actor, doc_id))
+
+
+@router.post("/contracts/{contract_id}/statement", status_code=201, tags=["Documents"])
+def statement(contract_id: uuid.UUID, actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db)):
+    from app.documents import service as doc_svc
+    return _doc(db, doc_svc.statement_doc(db, actor, contract_id))
+
+
+@router.post("/contracts/{contract_id}/documents/regenerate", status_code=202, tags=["Documents"])
+def regenerate(contract_id: uuid.UUID, actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db)):
+    """Re-queue issue of activation documents if the original job failed (never duplicates existing documents)."""
+    from app.services import jobs
+    c = contracts_svc.get(db, actor, contract_id)
+    if not db.execute(select(DocumentRecord.id).where(DocumentRecord.contract_id == c.id, DocumentRecord.doc_type == "CONTRACT")).first():
+        from app.models.system import Job
+        for j in db.execute(select(Job).where(Job.dedupe_key == f"docs:activation:{c.id}")).scalars():
+            j.status, j.error = "PENDING", None
+        jobs.enqueue(db, "documents.contract", {"contract_id": str(c.id), "user_id": str(actor.user_id)}, f"docs:activation:{c.id}")
+    return {"queued": True}
+
+
+class TemplateIn(Strict):
+    doc_type: str
+    language: str = Field(default="en", pattern="^(en|km)$")
+    title: str = Field(min_length=2, max_length=200)
+    legal_text: str = Field(default="", max_length=20000)
+    footer_text: str = Field(default="", max_length=2000)
+
+
+@router.get("/document-templates", tags=["Documents"])
+def templates(actor: Actor = Depends(require("settings.view", "template.manage", any_of=True)), db: Session = Depends(get_db)):
+    return [row(t, ["id", "doc_type", "language", "version", "title", "legal_text", "footer_text", "status", "activated_at",
+                    "created_at"])
+            for t in db.execute(select(DocumentTemplate).order_by(DocumentTemplate.doc_type, DocumentTemplate.version.desc())).scalars()]
+
+
+@router.post("/document-templates", status_code=201, tags=["Documents"])
+def create_template(body: TemplateIn, actor: Actor = Depends(require("template.manage")), db: Session = Depends(get_db)):
+    from app.seed import TEMPLATES
+    if body.doc_type not in TEMPLATES:
+        raise ApiError(422, "VALIDATION_ERROR", "Unknown document type")
+    v = (db.execute(select(func.max(DocumentTemplate.version)).where(DocumentTemplate.doc_type == body.doc_type,
+                                                                     DocumentTemplate.language == body.language)).scalar() or 0) + 1
+    t = DocumentTemplate(doc_type=body.doc_type, language=body.language, version=v, title=body.title,
+                         legal_text=body.legal_text, footer_text=body.footer_text, status="DRAFT", created_by=actor.user_id)
+    db.add(t)
+    db.flush()
+    audit(db, actor, "template.create", entity_type="document_template", entity_id=t.id,
+          after={"doc_type": t.doc_type, "version": v, "language": t.language})
+    return row(t, ["id", "doc_type", "language", "version", "title", "status"])
+
+
+@router.post("/document-templates/{template_id}/activate", tags=["Documents"])
+def activate_template(template_id: uuid.UUID, actor: Actor = Depends(require("template.manage")), db: Session = Depends(get_db)):
+    t = db.get(DocumentTemplate, template_id)
+    if t is None:
+        raise not_found("Template")
+    if t.status != "DRAFT":
+        raise ApiError(409, "INVALID_STATE", "Only draft templates can be activated")
+    if t.created_by == actor.user_id:
+        raise ApiError(403, "SELF_APPROVAL_NOT_ALLOWED", "Another user must activate the template", rule_id="BR-AUT-002")
+    for old in db.execute(select(DocumentTemplate).where(DocumentTemplate.doc_type == t.doc_type,
+                                                         DocumentTemplate.language == t.language,
+                                                         DocumentTemplate.status == "ACTIVE")).scalars():
+        old.status = "RETIRED"
+    db.flush()
+    t.status, t.activated_by, t.activated_at = "ACTIVE", actor.user_id, datetime.now(timezone.utc)
+    audit(db, actor, "template.activate", entity_type="document_template", entity_id=t.id, after={"version": t.version})
+    return row(t, ["id", "doc_type", "language", "version", "status"])
+
+
+# ------------------------------------------------------------------------------------------------ holidays
+
+
+class HolidayIn(Strict):
+    date: date
+    name: str = Field(min_length=2, max_length=200)
+
+
+@router.get("/holidays", tags=["Settings"])
+def holidays(actor: Actor = Depends(require("settings.view")), db: Session = Depends(get_db)):
+    return [row(h, ["id", "date", "name"]) for h in db.execute(select(Holiday).where(Holiday.branch_id == actor.branch_id)
+                                                                .order_by(Holiday.date)).scalars()]
+
+
+@router.post("/holidays", status_code=201, tags=["Settings"])
+def add_holiday(body: HolidayIn, actor: Actor = Depends(require("policy.manage")), db: Session = Depends(get_db)):
+    if db.execute(select(Holiday.id).where(Holiday.branch_id == actor.branch_id, Holiday.date == body.date)).first():
+        raise ApiError(409, "CONFLICT", "Holiday already recorded for this date")
+    h = Holiday(branch_id=actor.branch_id, date=body.date, name=body.name)
+    db.add(h)
+    db.flush()
+    audit(db, actor, "holiday.add", entity_type="holiday", entity_id=h.id, after={"date": body.date, "name": body.name})
+    return row(h, ["id", "date", "name"])
+
+
+@router.post("/holidays/{holiday_id}/remove", tags=["Settings"])
+def remove_holiday(holiday_id: uuid.UUID, body: ReasonIn, actor: Actor = Depends(require("policy.manage")),
+                   db: Session = Depends(get_db)):
+    """FR-CFG-004 AC1: holiday changes never alter stored maturity dates of existing contracts."""
+    h = db.get(Holiday, holiday_id)
+    if h is None or h.branch_id != actor.branch_id:
+        raise not_found("Holiday")
+    audit(db, actor, "holiday.remove", entity_type="holiday", entity_id=h.id, before={"date": h.date, "name": h.name},
+          reason=body.reason)
+    db.delete(h)
+    return {"removed": True}
+
+
+# ------------------------------------------------------------------------------------------------ search
+
+
+@router.get("/search", tags=["Search"])
+def search(q: str = Query(min_length=2, max_length=60), actor: Actor = Depends(authenticated), db: Session = Depends(get_db)):
+    """Global counter search: ticket, contract, customer number/name/phone, item number, serial (NFR-CMP-005)."""
+    q = q.strip()
+    results = []
+    if actor.can("contract.view"):
+        c = contracts_svc.find(db, actor, q)
+        if c:
+            results.append({"type": "contract", "id": str(c.id), "title": c.contract_number or c.draft_number,
+                            "subtitle": f"{c.status} · ticket {c.ticket_number or '—'}", "href": f"/contracts/{c.id}"})
+        for c in db.execute(select(PawnContract).where(PawnContract.branch_id.in_(actor.branch_ids), or_(
+                PawnContract.contract_number.ilike(f"%{q}%"), PawnContract.ticket_number.ilike(f"%{q}%"),
+                PawnContract.draft_number.ilike(f"%{q}%"))).limit(5)).scalars():
+            if not any(r["id"] == str(c.id) for r in results):
+                results.append({"type": "contract", "id": str(c.id), "title": c.contract_number or c.draft_number,
+                                "subtitle": f"{c.status} · ticket {c.ticket_number or '—'}", "href": f"/contracts/{c.id}"})
+    if actor.can("customer.view"):
+        for cu in db.execute(customers_svc.search(db, actor, q, None).limit(6)).scalars():
+            results.append({"type": "customer", "id": str(cu.id), "title": cu.full_name_en,
+                            "subtitle": f"{cu.customer_number} · {customers_svc.primary_phone(db, cu.id) or ''}",
+                            "href": f"/customers/{cu.id}"})
+    if actor.can("item.view"):
+        for it in db.execute(items_svc.search(actor, q, None, None, None, None).limit(6)).scalars():
+            results.append({"type": "item", "id": str(it.id), "title": f"{it.item_number} · {it.description[:40]}",
+                            "subtitle": f"{it.status}{' · S/N ' + it.serial_number if it.serial_number else ''}",
+                            "href": f"/items/{it.id}"})
+    return {"query": q, "results": results[:20]}
+
+
+# ------------------------------------------------------------------------------------------------ dashboard
+
+
+@router.get("/dashboard", tags=["Dashboard"])
+def dashboard(actor: Actor = Depends(require("dashboard.view")), db: Session = Depends(get_db)):
+    from app.reports import dashboard as dash
+    return dash.build(db, actor)
+
+
+@router.get("/work-queue", tags=["Dashboard"])
+def work_queue(actor: Actor = Depends(authenticated), db: Session = Depends(get_db)):
+    from app.reports import dashboard as dash
+    return dash.tasks(db, actor)

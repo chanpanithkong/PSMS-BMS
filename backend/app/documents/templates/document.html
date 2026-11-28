@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block body %}
+{% if barcode %}<div class="barcode">{{ barcode | safe }}</div>{% endif %}
+{% for section in sections %}
+  {% if section.title %}<h2>{{ section.title }}</h2>{% endif %}
+  {% if section.kv %}
+  <table class="kv">{% for k, v in section.kv %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}</table>
+  {% endif %}
+  {% if section.table %}
+  <table>
+    <tr>{% for h in section.table.headers %}<th class="{{ 'num' if loop.index0 in section.table.numeric else '' }}">{{ h }}</th>{% endfor %}</tr>
+    {% for r in section.table.rows %}<tr>{% for c in r %}<td class="{{ 'num' if loop.index0 in section.table.numeric else '' }}">{{ c }}</td>{% endfor %}</tr>{% endfor %}
+    {% if section.table.total %}<tr class="total">{% for c in section.table.total %}<td class="{{ 'num' if loop.index0 in section.table.numeric else '' }}">{{ c }}</td>{% endfor %}</tr>{% endif %}
+  </table>
+  {% endif %}
+  {% if section.text %}<p>{{ section.text }}</p>{% endif %}
+  {% if section.lines %}<ul>{% for l in section.lines %}<li>{{ l }}</li>{% endfor %}</ul>{% endif %}
+{% endfor %}
+{% if signatures %}<div class="sign">{% for s in signatures %}<div>{{ s }}</div>{% endfor %}</div>{% endif %}
+{% endblock %}
