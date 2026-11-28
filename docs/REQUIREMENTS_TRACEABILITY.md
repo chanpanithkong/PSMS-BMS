@@ -2,7 +2,7 @@
 
 Status: **Implemented** = behaviour present in the backend service and API (and UI where applicable); where the evidence names a test, it is covered by an automated test — otherwise it is implemented but not separately tested; **Partial** = implemented with the stated gap; **Not implemented** = absent. Evidence names the module or test. Business policies remain configurable and unapproved — see OPEN_BUSINESS_DECISIONS.md.
 
-Summary: Implemented: 143, Partial: 12, Not implemented: 4, Won't (SRS): 1 (of 160 functional requirements).
+Summary: Implemented: 146, Partial: 9, Not implemented: 4, Won't (SRS): 1 (of 160 functional requirements).
 
 | ID | Title | Priority | Status | Evidence / gap |
 |---|---|---|---|---|
@@ -38,7 +38,7 @@ Summary: Implemented: 143, Partial: 12, Not implemented: 4, Won't (SRS): 1 (of 1
 | FR-ITM-005 | Photographs | Must | Implemented | services/items, api/v1/items |
 | FR-ITM-006 | Estimated market value | Must | Implemented | services/items, api/v1/items |
 | FR-ITM-007 | Assessed collateral value | Must | Implemented | services/items, api/v1/items |
-| FR-ITM-008 | Storage location | Must | Partial | Location hierarchy and single current location implemented; capacity warning implemented. Location tree view is a flat list. |
+| FR-ITM-008 | Storage location | Must | Implemented | Location hierarchy and single current location; capacity warning. Parent must be an active location of the branch and never the location itself or a descendant (no loops); a location with active sub-locations cannot be deactivated; codes unique on rename. Locations screen is a collapsible tree with items held and items including sub-locations; location pickers show full paths. `test_locations.py`. |
 | FR-ITM-009 | Item movement history | Must | Implemented | services/items, api/v1/items |
 | FR-ITM-010 | Item status management | Must | Implemented | services/items, api/v1/items |
 | FR-ITM-011 | Item labels | Could | Implemented | /items/{id}/label Code 128 SVG encoding item number only |
@@ -80,7 +80,7 @@ Summary: Implemented: 143, Partial: 12, Not implemented: 4, Won't (SRS): 1 (of 1
 | FR-PAY-009 | Customer credit and refunds | Must | Implemented | refund request/approval/payout; credit available check (BR-REV-003); Repayments → Reversals & refunds |
 | FR-PAY-010 | Authorised corrections | Must | Implemented | posted rows protected by DB triggers (test_immutability_triggers); corrections only by reversal/waiver/write-off |
 | FR-PAY-011 | Payment reversal | Must | Implemented | services/payments |
-| FR-PAY-012 | Outstanding balance recalculation | Must | Partial | Balances always derived from ledger (no cached balance table). Daily integrity job checks allocation totals and negative balances; full recomputation of cached interest_paid_to not compared. |
+| FR-PAY-012 | Outstanding balance recalculation | Must | Implemented | Balances always derived from ledger (no cached balance table). The daily integrity job also recomputes every cached contract field (interest_paid_to, overdue_charged_to, maturity and grace dates, renewal count) from term versions, posted payments and renewals and reports CACHE_MISMATCH. Every backend test ends with a clean integrity check; `test_integrity_recompute.py` corrupts each field and expects it reported. |
 | FR-REN-001 | Identify eligible contracts | Must | Implemented | services/renewals |
 | FR-REN-002 | Calculate renewal amount | Must | Implemented | services/renewals |
 | FR-REN-003 | Record renewal payment | Must | Implemented | services/renewals |
@@ -137,7 +137,7 @@ Summary: Implemented: 143, Partial: 12, Not implemented: 4, Won't (SRS): 1 (of 1
 | FR-FIN-009 | Excel exports | Must | Implemented | reports/catalogue |
 | FR-FIN-010 | Full accounting (future) | Won’t | Won't (SRS) | Full accounting out of scope (AS-07). |
 | FR-RPT-001 | Report catalogue | Must | Implemented | reports/* |
-| FR-RPT-002 | Filters, sorting, pagination | Must | Partial | Filters per report and required-filter validation; JSON report runs are not paginated or sortable server-side (capped by data volume). |
+| FR-RPT-002 | Filters, sorting, pagination | Must | Implemented | Filters per report and required-filter validation. Report runs take `sort` (any report column; numbers sort numerically, empty values last), `order`, `page`, `page_size` (1–1000, default 100); `row_count` and totals cover the whole result; Excel/PDF exports contain every row in the chosen order. Report screen sorts by column header and pages. `test_report_paging.py`. |
 | FR-RPT-003 | PDF output | Must | Implemented | reports/export.to_pdf with header, filters, generation time/user, page numbers |
 | FR-RPT-004 | Excel output | Must | Implemented | reports/export.to_xlsx numeric cells + Parameters sheet; test_reports_and_dashboard |
 | FR-RPT-005 | Dashboard | Must | Implemented | reports/dashboard.build role-based indicators with definitions and as-of; values from report functions |
@@ -182,7 +182,7 @@ Summary: Implemented: 143, Partial: 12, Not implemented: 4, Won't (SRS): 1 (of 1
 | NFR-SEC-013 | Implemented | docs disabled in production (EXPOSE_DOCS), security headers, non-root containers, API not published |
 | NFR-FIN-001/002 | Implemented | Decimal only; E1–E18 unit tests. Property-based comparison (TST-019) not written |
 | NFR-INT-003 | Implemented | immutability triggers on ledger, movements, audit, terms, documents |
-| NFR-INT-004 | Partial | daily integrity check (allocations vs payments, negative balances); `python -m app.integrity` |
+| NFR-INT-004 | Implemented | daily integrity check (allocations vs payments, negative balances, redeemed with balance, cached-field recomputation); `python -m app.integrity`; run after every backend test |
 | NFR-REL-001 | Implemented | documents generated via outbox jobs; failures retried, never roll back postings |
 | NFR-MNT-003 | Partial | engine fully unit-tested; coverage not measured |
 | NFR-PERF-* | Not verified | no load tests run |

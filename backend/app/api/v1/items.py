@@ -92,6 +92,27 @@ def _loc(db: Session, l: StorageLocation) -> dict:
     return row(l, ["id", "code", "name", "type", "parent_id", "capacity", "is_active"], item_count=n)
 
 
+def _check_parent(db: Session, actor: Actor, parent_id: uuid.UUID | None, self_id: uuid.UUID | None = None) -> None:
+    """FR-ITM-008: the parent is an active location of the same branch and never the location itself or one of its
+    descendants (the hierarchy stays a tree)."""
+    if parent_id is None:
+        return
+    p = db.get(StorageLocation, parent_id)
+    if p is None or p.branch_id not in actor.branch_ids:
+        raise ApiError(422, "VALIDATION_ERROR", "Parent location not found",
+                       errors=[{"field": "parent_id", "message": "Unknown location"}])
+    if not p.is_active:
+        raise ApiError(422, "VALIDATION_ERROR", f"Parent location {p.code} is inactive",
+                       errors=[{"field": "parent_id", "message": "Inactive"}])
+    seen, cur = set(), p
+    while cur is not None and cur.id not in seen:
+        if self_id is not None and cur.id == self_id:
+            raise ApiError(422, "VALIDATION_ERROR", "A location cannot be placed inside itself or one of its sub-locations",
+                           errors=[{"field": "parent_id", "message": "Would create a loop"}], rule_id="FR-ITM-008")
+        seen.add(cur.id)
+        cur = db.get(StorageLocation, cur.parent_id) if cur.parent_id else None
+
+
 @router.get("/storage-locations")
 def locations(actor: Actor = Depends(require("item.view")), db: Session = Depends(get_db, scope="function")):
     return [_loc(db, l) for l in db.execute(select(StorageLocation).where(StorageLocation.branch_id.in_(actor.branch_ids))
@@ -103,6 +124,7 @@ def create_location(body: LocationIn, actor: Actor = Depends(require("custody.ma
     if db.execute(select(StorageLocation.id).where(StorageLocation.branch_id == actor.branch_id,
                                                    StorageLocation.code == body.code)).first():
         raise ApiError(409, "CONFLICT", "Location code already exists")
+    _check_parent(db, actor, body.parent_id)
     l = StorageLocation(branch_id=actor.branch_id, **body.model_dump())
     db.add(l)
     db.flush()
@@ -119,6 +141,13 @@ def update_location(location_id: uuid.UUID, body: LocationIn, actor: Actor = Dep
     before = snapshot(l)
     if not body.is_active and db.execute(select(PawnItem.id).where(PawnItem.current_location_id == l.id)).first():
         raise ApiError(409, "INVALID_STATE", "Location still holds items; move them before deactivating")
+    if not body.is_active and db.execute(select(StorageLocation.id).where(StorageLocation.parent_id == l.id,
+                                                                          StorageLocation.is_active.is_(True))).first():
+        raise ApiError(409, "INVALID_STATE", "Location has active sub-locations; deactivate or move them first")
+    if body.code != l.code and db.execute(select(StorageLocation.id).where(
+            StorageLocation.branch_id == l.branch_id, StorageLocation.code == body.code)).first():
+        raise ApiError(409, "CONFLICT", "Location code already exists")
+    _check_parent(db, actor, body.parent_id, l.id)
     for k, v in body.model_dump().items():
         setattr(l, k, v)
     audit(db, actor, "location.update", entity_type="storage_location", entity_id=l.id, before=before, after=snapshot(l))

@@ -32,7 +32,7 @@ documentation: `/api/docs` when `EXPOSE_DOCS=true` and not in production (develo
 | Collections | `/collections/maturing`, `/collections/overdue`, `/contracts/{id}/contact-logs|notices|arrangements`, `/contact-logs`, `/notices`, `/jobs/daily-evaluation` |
 | Forfeiture | `/forfeiture/eligible`, `/contracts/{id}/forfeiture-reviews`, `/forfeiture/reviews`, `/forfeiture/items`, `/disposals` |
 | Cashier | `/cash-drawers`, `/cashier-sessions`, `/cashier-sessions/current`, `/{id}/close|reopen|confirm-opening|cancel-opening`, `/cash-transfers`, `/{id}/confirm|cancel`, `/reconciliations/daily` |
-| Reports | `/reports`, `/reports/{code}/runs` (`format` json/xlsx/pdf), `/dashboard`, `/work-queue` |
+| Reports | `/reports`, `/reports/{code}/runs` (`format` json/xlsx/pdf; `sort`, `order`, `page`, `page_size` — exports ignore paging), `/dashboard`, `/work-queue` |
 | Documents | `/documents`, `/documents/{id}/pdf`, `/documents/{id}/reprint` |
 | Other | `/search`, `/notifications`, `/notifications/mark`, `/audit-logs`, `/audit-logs/export`, `/health/live`, `/health/ready` |
 

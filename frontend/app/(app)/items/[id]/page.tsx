@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { locationOptions } from "@/lib/locations";
 import { use, useEffect, useState } from "react";
 import { AlertTriangle, MoveRight, Tag } from "lucide-react";
 import { toast } from "sonner";
@@ -23,7 +24,7 @@ interface History {
   releases: { release_number: string; released_at: string; recipient: string; exception: boolean; reversed: boolean }[];
   disposal: { disposal_number: string; method: string; disposed_at: string; sale_price: string; proceeds: string | null; surplus_deficit: string | null } | null;
 }
-interface Loc { id: string; code: string; name: string; is_active: boolean }
+interface Loc { id: string; code: string; name: string; parent_id: string | null; is_active: boolean }
 
 function Photo({ itemId, photoId }: { itemId: string; photoId: string }) {
   const [src, setSrc] = useState<string | null>(null);
@@ -118,7 +119,7 @@ export default function ItemDetail({ params }: { params: Promise<{ id: string }>
           {dlg === "move" && <Field label="Movement type"><NativeSelect value={form.movement_type} onChange={(e) => setForm({ ...form, movement_type: e.target.value })}>
             <option value="TRANSFER">Transfer</option><option value="RETRIEVE">Retrieve for inspection</option><option value="RETURN_TO_LOCATION">Return to location</option></NativeSelect></Field>}
           <Field label="Storage location" required><NativeSelect value={form.location_id} onChange={(e) => setForm({ ...form, location_id: e.target.value })}>
-            <option value="">Choose…</option>{locs?.filter((l) => l.is_active).map((l) => <option key={l.id} value={l.id}>{l.code} · {l.name}</option>)}</NativeSelect></Field>
+            <option value="">Choose…</option>{locationOptions(locs).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</NativeSelect></Field>
           {dlg === "intake" ? <Field label="Seal / bag number"><Input value={form.seal_number} onChange={(e) => setForm({ ...form, seal_number: e.target.value })} /></Field>
             : <Field label="Reason" required><Input value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></Field>}
           <div className="flex justify-end"><Button disabled={!form.location_id || (dlg === "move" && form.reason.length < 2)} onClick={() => dlg === "intake"

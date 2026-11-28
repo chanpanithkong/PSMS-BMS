@@ -143,3 +143,35 @@ def users(admin, new_client):
         clients[username] = c
     clients["admin"] = admin
     return clients
+
+
+@pytest.fixture(autouse=True)
+def ledger_integrity(request):
+    """After every test that touched the database, the integrity check (NFR-INT-004, FR-PAY-012) must be clean: every
+    workflow leaves allocations, balances and cached contract fields consistent with the ledger. Tests that corrupt
+    data on purpose opt out with @pytest.mark.integrity_differences_expected."""
+    yield
+    if "db_clean" not in request.fixturenames or request.node.get_closest_marker("integrity_differences_expected"):
+        return
+    rep = getattr(request.node, "rep_call", None)
+    if rep is not None and rep.failed:
+        return
+    from sqlalchemy import select
+    from app.core.db import SessionLocal
+    from app.models.auth import Branch
+    from app.services import collections
+    with SessionLocal() as db:
+        diffs = [d for b in db.execute(select(Branch.id)).scalars() for d in collections.integrity_check(db, b)["differences"]]
+    assert not diffs, f"ledger integrity differences after test: {diffs}"
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    if call.when == "call":
+        item.rep_call = outcome.get_result()
+
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "integrity_differences_expected: the test corrupts data on purpose")

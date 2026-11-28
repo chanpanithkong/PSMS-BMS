@@ -17,6 +17,10 @@ router = APIRouter(prefix="/reports", tags=["Reports"])
 class RunIn(Strict):
     filters: dict = {}
     format: str = Field(default="json", pattern="^(json|xlsx|pdf)$")
+    sort: str | None = Field(default=None, max_length=60)
+    order: str = Field(default="asc", pattern="^(asc|desc)$")
+    page: int = Field(default=1, ge=1)
+    page_size: int = Field(default=100, ge=1, le=1000)
 
 
 @router.get("")
@@ -27,12 +31,12 @@ def list_reports(actor: Actor = Depends(authenticated)):
 @router.post("/{code}/runs")
 def run(code: str, body: RunIn, actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
     """Permission is enforced per report inside catalogue.run (FR-RPT-001 AC1)."""
-    rep = catalogue.run(db, actor, code, body.filters)
+    rep = catalogue.sort_rows(catalogue.run(db, actor, code, body.filters), body.sort, body.order)
     if body.format == "json":
         if code in ("RPT-03", "RPT-13", "RPT-16"):
             audit(db, actor, "report.view", entity_type="report", entity_id=code, after={"filters": body.filters,
                                                                                          "rows": rep["row_count"]})
-        return rep
+        return catalogue.page_rows(rep, body.page, body.page_size)       # exports below always carry every row
     audit(db, actor, "report.export", entity_type="report", entity_id=code,
           after={"format": body.format, "filters": body.filters, "rows": rep["row_count"]})
     if body.format == "xlsx":

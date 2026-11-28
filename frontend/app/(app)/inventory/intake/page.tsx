@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { locationOptions } from "@/lib/locations";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
@@ -9,7 +10,7 @@ import { DataTable, EmptyState, PageHeader, useApi } from "@/components/common";
 import type { ItemRow } from "@/components/columns";
 
 export default function Intake() {
-  const { data: locs } = useApi<{ id: string; code: string; name: string; is_active: boolean }[]>("/storage-locations");
+  const { data: locs } = useApi<{ id: string; code: string; name: string; parent_id: string | null; is_active: boolean }[]>("/storage-locations");
   const [sel, setSel] = useState<Record<string, { loc: string; seal: string }>>({});
   const [tick, setTick] = useState(0);
   const cols: ColumnDef<ItemRow, unknown>[] = [
@@ -18,7 +19,7 @@ export default function Intake() {
     { header: "Contract", cell: ({ row }) => row.original.contract?.number },
     { header: "Location", cell: ({ row }) => <NativeSelect className="w-44" value={sel[row.original.id]?.loc ?? ""} aria-label="Location"
       onChange={(e) => setSel({ ...sel, [row.original.id]: { seal: sel[row.original.id]?.seal ?? "", loc: e.target.value } })}>
-      <option value="">Choose…</option>{locs?.filter((l) => l.is_active).map((l) => <option key={l.id} value={l.id}>{l.code} · {l.name}</option>)}</NativeSelect> },
+      <option value="">Choose…</option>{locationOptions(locs).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</NativeSelect> },
     { header: "Seal / bag", cell: ({ row }) => <Input className="w-32" value={sel[row.original.id]?.seal ?? ""} aria-label="Seal number"
       onChange={(e) => setSel({ ...sel, [row.original.id]: { loc: sel[row.original.id]?.loc ?? "", seal: e.target.value } })} /> },
     { header: "", id: "a", cell: ({ row }) => <Button size="sm" disabled={!sel[row.original.id]?.loc} onClick={async () => {

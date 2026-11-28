@@ -235,8 +235,35 @@ def daily_evaluation(db: Session, actor: Actor, branch_id: uuid.UUID, business_d
     return {"status": "evaluated", "counts": counts, "integrity": integrity}
 
 
+def recomputed_cache(db: Session, c: PawnContract) -> dict:
+    """FR-PAY-012: the cached contract fields recomputed from posted records only (term versions, posted payments,
+    renewals), independently of the services that maintain them."""
+    from app.models.contracts import ContractRenewal, ContractTerms
+    terms = db.get(ContractTerms, c.current_terms_id)
+    versions = db.execute(select(ContractTerms).where(ContractTerms.contract_id == c.id, ContractTerms.version_no <= terms.version_no)
+                          .order_by(ContractTerms.version_no.desc())).scalars().all()
+    epoch = []                       # term versions since the last ORIGINAL or RENEWAL version (amendments continue it)
+    for v in versions:
+        epoch.append(v.id)
+        if v.reason in ("ORIGINAL", "RENEWAL"):
+            break
+    posted = db.execute(select(Payment).where(Payment.contract_id == c.id, Payment.status == "POSTED",
+                                              Payment.terms_id.in_(epoch)).order_by(Payment.received_at)).scalars().all()
+    paid_to = [terms.accrual_start_date] + [p.interest_paid_to_after for p in posted
+                                            if p.terms_id == terms.id and p.interest_paid_to_after]
+    return {
+        "interest_paid_to": max(paid_to),
+        "overdue_charged_to": posted[-1].overdue_charged_to_after if posted else None,
+        "maturity_date": terms.maturity_date,
+        "grace_end_date": terms.grace_end_date,
+        "renewal_count": db.execute(select(func.count()).select_from(ContractRenewal).where(
+            ContractRenewal.contract_id == c.id, ContractRenewal.reversed_at.is_(None))).scalar(),
+    }
+
+
 def integrity_check(db: Session, branch_id: uuid.UUID) -> dict:
-    """NFR-INT-004: allocations ≤ payments, no negative component balances, redeemed contracts settled."""
+    """NFR-INT-004 / FR-PAY-012: allocations equal payments, no negative component balances, redeemed contracts settled,
+    and every cached contract field equals its recomputation from the ledger and term history."""
     from app.models.contracts import PaymentAllocation
     diffs = []
     rows = db.execute(select(Payment.id, Payment.receipt_number, Payment.amount, func.coalesce(func.sum(PaymentAllocation.amount), 0))
@@ -246,6 +273,7 @@ def integrity_check(db: Session, branch_id: uuid.UUID) -> dict:
     for pid, num, amount, alloc in rows:
         if alloc != amount:
             diffs.append({"type": "ALLOCATION_MISMATCH", "receipt": num, "amount": str(amount), "allocated": str(alloc)})
+    checked = 0
     for c in db.execute(select(PawnContract).where(PawnContract.branch_id == branch_id,
                                                    PawnContract.status.in_(("ACTIVE", "REDEMPTION_PAID", "REDEEMED", "FORFEITURE_REVIEW")))).scalars():
         sums = ledger.component_sums(db, c.id)
@@ -255,7 +283,14 @@ def integrity_check(db: Session, branch_id: uuid.UUID) -> dict:
                 diffs.append({"type": "NEGATIVE_BALANCE", "contract": c.contract_number, "component": comp, "value": str(v)})
         if c.status == "REDEMPTION_PAID" and ledger.outstanding_total(st) != 0:
             diffs.append({"type": "REDEEMED_WITH_BALANCE", "contract": c.contract_number})
-    return {"checked_payments": len(rows), "differences": diffs}
+        checked += 1
+        for field, expected in recomputed_cache(db, c).items():
+            cached = getattr(c, field)
+            if cached != expected:
+                diffs.append({"type": "CACHE_MISMATCH", "contract": c.contract_number, "field": field,
+                              "cached": str(cached) if cached is not None else None,
+                              "recomputed": str(expected) if expected is not None else None})
+    return {"checked_payments": len(rows), "checked_contracts": checked, "differences": diffs}
 
 
 def eligible_contracts(db: Session, actor: Actor) -> list[dict]:

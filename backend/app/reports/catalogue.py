@@ -553,3 +553,41 @@ def run(db: Session, actor: Actor, code: str, filters: dict) -> dict:
     return {"code": code, "name": name, "columns": cols, "rows": rows, "totals": totals, "filters": filters,
             "generated_at": datetime.now(timezone.utc).isoformat(), "generated_by": actor.username,
             "business_date": actor.business_date.isoformat(), "row_count": len(rows)}
+
+
+def _sort_key(v):
+    """Numbers (stored as decimal strings) sort numerically, dates and text as text; empty values sort last."""
+    if v is None or v == "":
+        return (2, 0, "")
+    if isinstance(v, bool):
+        return (1, 0, str(v))
+    try:
+        d = D(str(v))
+        if d.is_finite():
+            return (0, d, "")
+    except ArithmeticError:
+        pass
+    return (1, 0, str(v).lower())
+
+
+def sort_rows(rep: dict, sort: str | None, order: str = "asc") -> dict:
+    """FR-RPT-002: server-side sorting by any report column (stable; ties keep the report's own order)."""
+    if not sort:
+        return rep
+    if sort not in rep["columns"]:
+        raise ApiError(422, "VALIDATION_ERROR", f"Cannot sort {rep['code']} by {sort}",
+                       errors=[{"field": "sort", "message": f"One of: {', '.join(rep['columns'])}"}])
+    rows = [r for r in rep["rows"] if r.get(sort) not in (None, "")]
+    empty = [r for r in rep["rows"] if r.get(sort) in (None, "")]
+    rows.sort(key=lambda r: _sort_key(r.get(sort)), reverse=(order == "desc"))
+    return {**rep, "rows": rows + empty, "sort": sort, "order": order}
+
+
+def page_rows(rep: dict, page: int, page_size: int) -> dict:
+    """FR-RPT-002: one page of rows; row_count and totals still describe the whole result."""
+    pages = max(1, -(-rep["row_count"] // page_size))
+    if page > pages:
+        page = pages
+    start = (page - 1) * page_size
+    return {**rep, "rows": rep["rows"][start:start + page_size], "page": page, "page_size": page_size, "pages": pages}
+
