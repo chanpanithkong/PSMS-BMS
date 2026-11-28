@@ -42,6 +42,73 @@ def _balances_after(rq: E.RenewalQuote) -> dict:
             "OVERDUE": str(due["OVERDUE"] - rq.required.get("OVERDUE", ZERO))}
 
 
+def reappraisals(db: Session, c: PawnContract, terms: ContractTerms) -> list[dict]:
+    """FR-REN-007: per active item, the original (pledge) value and the latest re-appraisal in the current term."""
+    from app.models.items import ItemAppraisal
+    out = []
+    for ci, it in contracts_svc.contract_items(db, c.id):
+        if not ci.active:
+            continue
+        latest = db.execute(select(ItemAppraisal).where(
+            ItemAppraisal.item_id == it.id, ItemAppraisal.contract_id == c.id, ItemAppraisal.stage == "REAPPRAISAL",
+            ItemAppraisal.business_date >= terms.effective_from).order_by(ItemAppraisal.created_at.desc()).limit(1)).scalar_one_or_none()
+        out.append({"item_id": str(it.id), "item_number": it.item_number, "description": it.description,
+                    "pledge_value": str(ci.assessed_value_at_pledge), "currency": it.currency, "category_id": str(it.category_id),
+                    "reappraisal": None if latest is None else {
+                        "assessed_value": str(latest.assessed_value), "market_value": str(latest.market_value),
+                        "condition_grade": latest.condition_grade, "business_date": latest.business_date.isoformat(),
+                        "valuation_basis": latest.valuation_basis}})
+    return out
+
+
+def _reappraisal_rules(db: Session, c: PawnContract, terms: ContractTerms, fails: list, approval: list) -> None:
+    from app.models.config import ItemCategory
+    rows = reappraisals(db, c, terms)
+    if settings_svc.get(db, "renewal.reappraisal_required", False):
+        for r in rows:
+            if r["reappraisal"] is None:
+                fails.append({"rule_id": "FR-REN-007", "message": f"Item {r['item_number']} must be re-appraised before renewal"})
+    if rows and all(r["reappraisal"] for r in rows):
+        collateral = sum(Decimal(r["reappraisal"]["assessed_value"]) for r in rows)
+        limits = [Decimal(str(terms.params["max_ltv"]))] if terms.params.get("max_ltv") is not None else []
+        for r in rows:
+            cat = db.get(ItemCategory, uuid.UUID(r["category_id"]))
+            if cat is not None and cat.max_ltv is not None:
+                limits.append(Decimal(cat.max_ltv))
+        principal = ledger.state(db, c, terms).principal
+        if limits and (collateral <= 0 or principal / collateral > min(limits)):
+            approval.append({"rule_id": "FR-REN-007", "message": f"Re-appraised collateral {collateral} {c.currency} puts the "
+                             f"loan of {principal} above the loan-to-value limit {min(limits)}"})
+
+
+def reappraise(db: Session, actor: Actor, contract_id: uuid.UUID, item_id: uuid.UUID, data: dict):
+    """Record a new appraisal for renewal; the item's original appraisal and the contract principal never change."""
+    from app.models.items import ItemAppraisal
+    c = contracts_svc.get(db, actor, contract_id, lock=True)
+    if c.status not in ("ACTIVE", "FORFEITURE_REVIEW"):
+        raise invalid_state(f"Items cannot be re-appraised on a contract in status {c.status}")
+    pair = next(((ci, it) for ci, it in contracts_svc.contract_items(db, c.id) if it.id == item_id and ci.active), None)
+    if pair is None:
+        raise ApiError(404, "NOT_FOUND", "Item is not pledged on this contract")
+    it = pair[1]
+    market, assessed = round_money(data["market_value"], it.currency), round_money(data["assessed_value"], it.currency)
+    if assessed <= 0 or market <= 0:
+        raise ApiError(422, "VALIDATION_ERROR", "Values must be greater than zero")
+    if assessed > market:
+        raise rule("FR-ITM-007", "Collateral value cannot exceed the estimated market value at re-appraisal")
+    rec = ItemAppraisal(item_id=it.id, stage="REAPPRAISAL", contract_id=c.id, business_date=actor.business_date,
+                        condition_grade=data["condition_grade"], condition_notes=data.get("condition_notes"),
+                        market_value=market, assessed_value=assessed, valuation_basis=data["valuation_basis"],
+                        attributes={}, appraised_by=actor.user_id)
+    db.add(rec)
+    db.flush()
+    audit(db, actor, "item.reappraisal", entity_type="item", entity_id=it.id, contract_id=c.id,
+          before={"assessed_value_at_pledge": pair[0].assessed_value_at_pledge},
+          after={"market_value": market, "assessed_value": assessed, "condition_grade": rec.condition_grade,
+                 "valuation_basis": rec.valuation_basis}, amount=assessed)
+    return rec
+
+
 def eligibility(db: Session, actor: Actor, c: PawnContract, as_of: date) -> dict:
     """FR-REN-001 / BR-REN-001: returns failing rules and whether approval is required."""
     terms = ledger.current_terms(db, c)
@@ -62,7 +129,9 @@ def eligibility(db: Session, actor: Actor, c: PawnContract, as_of: date) -> dict
         approval.append({"rule_id": "FR-REN-004", "message": f"Maximum renewals ({rr.get('max_renewals')}) reached"})
     if c.grace_end_date and as_of > c.grace_end_date and rr.get("post_grace_requires_approval", True):
         approval.append({"rule_id": "BR-REN-001", "message": "Renewal after grace end requires approval"})
-    return {"eligible": not fails, "failing": fails, "approval_required": approval}
+    _reappraisal_rules(db, c, terms, fails, approval)
+    return {"eligible": not fails, "failing": fails, "approval_required": approval,
+            "reappraisal_required": bool(settings_svc.get(db, "renewal.reappraisal_required", False))}
 
 
 def _approved_request(db: Session, c: PawnContract) -> ApprovalRequest | None:
@@ -107,6 +176,7 @@ def quote(db: Session, actor: Actor, contract_id: uuid.UUID, as_of: date | None,
         "capitalisation_available": bool(prm["renewal_rule"].get("capitalisation")) and
         bool(settings_svc.get(db, "calc.capitalisation_permitted", False)),
         "principal_reduction_allowed": bool(prm["renewal_rule"].get("principal_reduction_allowed")),
+        "items": reappraisals(db, c, terms),
     }
 
 

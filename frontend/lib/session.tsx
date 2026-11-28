@@ -14,7 +14,7 @@ export interface Me {
 export interface Runtime {
   payment_methods: string[]; currencies: string[]; id_types: string[]; required_customer_fields: string[];
   blind_count: boolean; representative_allowed: boolean; max_items_per_contract: number; disposal_methods: string[];
-  forfeiture_enabled: boolean; business_date: string; timezone: string;
+  forfeiture_enabled: boolean; business_date: string; timezone: string; customer_photo_permitted: boolean;
 }
 
 interface Ctx {

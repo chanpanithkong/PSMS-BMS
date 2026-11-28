@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
-import { use, useState } from "react";
-import { Eye, FileUp, Plus, ShieldAlert } from "lucide-react";
+import { use, useEffect, useState } from "react";
+import { Camera, Eye, FileUp, Plus, ShieldAlert, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage, openFile } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -9,6 +9,21 @@ import { moneyMap } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge, Dialog, DialogContent, Input, NativeSelect, TBody, TD, TH, THead, TR, Table, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/primitives";
 import { DL, EmptyState, ErrorState, Field, Money, PageHeader, ReasonDialog, Section, StatusBadge, useApi } from "@/components/common";
+import { WebcamCapture } from "@/components/webcam-capture";
+
+/** Latest customer photograph (a sensitive customer document, FR-CUS-010), loaded privately as a blob. */
+function CustomerPhoto({ customerId, docId }: { customerId: string; docId: string | undefined }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!docId) return;
+    let u: string | null = null, live = true;
+    api.blob("GET", `/customers/${customerId}/documents/${docId}/file`).then((b) => { if (live) { u = URL.createObjectURL(b); setUrl(u); } }).catch(() => undefined);
+    return () => { live = false; if (u) URL.revokeObjectURL(u); };
+  }, [customerId, docId]);
+  return <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-lg border bg-muted text-muted-foreground">
+    {/* eslint-disable-next-line @next/next/no-img-element */}
+    {docId && url ? <img src={url} alt="Customer photograph" className="size-full object-cover" /> : <UserRound className="size-7" />}</span>;
+}
 
 interface Ident { id: string; id_type: string; masked_number: string; issuer: string | null; issue_date: string | null; expiry_date: string | null; expired: boolean; verified: boolean; verification_method: string | null; duplicate_override: boolean }
 interface Profile {
@@ -37,10 +52,18 @@ export default function CustomerProfile({ params }: { params: Promise<{ id: stri
   const [statusOpen, setStatusOpen] = useState(false);
   const [newStatus, setNewStatus] = useState("RESTRICTED");
   const [idOpen, setIdOpen] = useState(false);
+  const [camOpen, setCamOpen] = useState(false);
   const [ident, setIdent] = useState({ id_type: "", id_number: "", expiry_date: "", verified: false, verification_method: "" });
   if (error) return <ErrorState error={error} retry={reload} />;
   if (!c) return null;
 
+  const photo = c.documents.find((d) => d.doc_type === "PHOTO");
+  const savePhoto = async (file: File) => {
+    const fd = new FormData();
+    fd.append("file", file); fd.append("doc_type", "PHOTO"); fd.append("is_sensitive", "true");
+    try { await api.upload(`/customers/${id}/documents`, fd); toast.success("Photograph saved to the customer documents"); reload(); }
+    catch (e) { toast.error(errorMessage(e)); throw e; }
+  };
   const upload = async (file: File) => {
     const fd = new FormData();
     fd.append("file", file); fd.append("doc_type", "ID_COPY"); fd.append("is_sensitive", "true");
@@ -49,6 +72,9 @@ export default function CustomerProfile({ params }: { params: Promise<{ id: stri
 
   return (
     <>
+      <div className="mb-2 flex items-center gap-3"><CustomerPhoto customerId={c.id} docId={photo?.id} />
+        {runtime?.customer_photo_permitted && can("customer.edit") && <Button size="sm" variant="outline" onClick={() => setCamOpen(true)}><Camera /> {photo ? "Retake photo" : "Take photo"}</Button>}</div>
+      <WebcamCapture open={camOpen} onOpenChange={setCamOpen} onCapture={savePhoto} title={`Photograph of ${c.full_name_en}`} />
       <PageHeader title={c.full_name_en} crumbs={[{ label: "Customers", href: "/customers" }, { label: c.customer_number }]}
         description={`${c.customer_number}${c.full_name_km ? " · " + c.full_name_km : ""} · registered ${c.created_at.slice(0, 10)}`}
         actions={<>

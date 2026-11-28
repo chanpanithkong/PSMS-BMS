@@ -63,6 +63,8 @@ class ItemAppraisal(IdMixin, CreatedMixin, Base):
     valuation_basis: Mapped[str | None] = mapped_column(Text)
     attributes: Mapped[dict] = mapped_column(JSONB, default=dict)
     appraised_by: Mapped[uuid.UUID] = uuid_fk("users.id")
+    contract_id: Mapped[uuid.UUID | None] = uuid_fk("pawn_contracts.id", nullable=True)   # REAPPRAISAL for renewal
+    business_date: Mapped[date | None] = mapped_column(Date)
 
 
 class ItemPhoto(IdMixin, Base):

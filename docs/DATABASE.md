@@ -10,7 +10,7 @@ currency minor unit), rates `NUMERIC(12,8)`, enumerations as text with CHECK con
 | Auth & approvals | branches, users (MFA columns — migration 0006), roles, permissions, user_roles, role_permissions (amount bands), auth_sessions, approval_requests (required_approvals), approval_decisions (one immutable row per approval — migration 0004), audit_logs |
 | Configuration | settings (versioned, approval-linked), numbering_sequences, holidays, loan_products (code+version), product_fees, item_categories (JSON attribute schema), storage_locations, cash_drawers, document_templates (logo_file_id — migration 0005) |
 | Customers | customers, customer_identifications (encrypted number, keyed hash, last4), customer_contacts, customer_documents, contact_logs, stored_files |
-| Items & custody | pawn_items, item_appraisals, item_photos, item_movements, item_incidents, stock_counts, stock_count_lines |
+| Items & custody | pawn_items, item_appraisals (contract_id, business_date for re-appraisal — migration 0007), item_photos, item_movements, item_incidents, stock_counts, stock_count_lines |
 | Contracts | pawn_contracts, contract_items, contract_terms (insert-only full parameter copy), contract_renewals, contract_amendments (request, before/after, effective date, resulting term version), customer_notices, payment_arrangements |
 | Ledger | loan_charges (debit ledger), payments, payment_allocations, payment_reversals, refunds |
 | Release / forfeiture | item_releases, forfeiture_reviews, disposal_approvals, item_disposals, disposal_proceeds |

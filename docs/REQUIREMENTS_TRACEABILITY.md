@@ -2,7 +2,7 @@
 
 Status: **Implemented** = behaviour present in the backend service and API (and UI where applicable); where the evidence names a test, it is covered by an automated test — otherwise it is implemented but not separately tested; **Partial** = implemented with the stated gap; **Not implemented** = absent. Evidence names the module or test. Business policies remain configurable and unapproved — see OPEN_BUSINESS_DECISIONS.md.
 
-Summary: Implemented: 150, Partial: 6, Not implemented: 3, Won't (SRS): 1 (of 160 functional requirements).
+Summary: Implemented: 153, Partial: 4, Not implemented: 2, Won't (SRS): 1 (of 160 functional requirements).
 
 | ID | Title | Priority | Status | Evidence / gap |
 |---|---|---|---|---|
@@ -28,7 +28,7 @@ Summary: Implemented: 150, Partial: 6, Not implemented: 3, Won't (SRS): 1 (of 16
 | FR-CUS-007 | Customer profile and transaction history | Must | Implemented | services/customers, api/v1/customers |
 | FR-CUS-008 | Active contracts and outstanding balances | Must | Implemented | services/customers, api/v1/customers |
 | FR-CUS-009 | Customer documents | Must | Implemented | services/customers, api/v1/customers |
-| FR-CUS-010 | Customer photograph | Could | Partial | Document/photo upload implemented; dedicated webcam capture for customer photograph not implemented (item photos support camera capture). |
+| FR-CUS-010 | Customer photograph | Could | Implemented | Webcam capture through the browser camera permission (AC1), with upload as fallback, on the customer page; stored as a PHOTO customer document, always sensitive, images only; shown at the top of the profile. Only when `customer.photo_permitted` is approved (unset by default, OQ-13). `test_customer_photo.py`. |
 | FR-CUS-011 | Privacy and access restrictions | Must | Implemented | services/customers, api/v1/customers |
 | FR-CUS-012 | Customer status and restrictions | Should | Implemented | customer status with reason; BR-CUS-003 in contracts.eligibility; test_blocked_customer_and_unverified_id |
 | FR-ITM-001 | Item registration | Must | Implemented | services/items, api/v1/items |
@@ -87,7 +87,7 @@ Summary: Implemented: 150, Partial: 6, Not implemented: 3, Won't (SRS): 1 (of 16
 | FR-REN-004 | Renewal approval | Should | Implemented | RENEWAL_EXCEPTION approval for over-max or post-grace renewals; test_renewal_after_grace_requires_approval |
 | FR-REN-005 | Updated documents | Must | Implemented | services/renewals |
 | FR-REN-006 | Preserve original terms and renewal history | Must | Implemented | services/renewals |
-| FR-REN-007 | Re-appraisal on renewal | Could | Partial | Item observations/re-appraisal records exist; no dedicated re-appraisal step inside the renewal screen. |
+| FR-REN-007 | Re-appraisal on renewal | Could | Implemented | Renewal screen lists pledged items with a Re-appraise step; each re-appraisal is a new REAPPRAISAL record linked to the contract and business date — the intake appraisal and pledge value are never changed and the principal never increases (AC1). `renewal.reappraisal_required` (off by default) blocks renewal until every item is re-appraised in the current term; re-appraised collateral that breaks the loan-to-value limit makes the renewal need approval. `test_reappraisal.py`. |
 | FR-RED-001 | Identify contract for redemption | Must | Implemented | services/redemption |
 | FR-RED-002 | Calculate redemption amount | Must | Implemented | services/redemption |
 | FR-RED-003 | Confirm payment completion | Must | Implemented | services/redemption |
@@ -142,7 +142,7 @@ Summary: Implemented: 150, Partial: 6, Not implemented: 3, Won't (SRS): 1 (of 16
 | FR-RPT-004 | Excel output | Must | Implemented | reports/export.to_xlsx numeric cells + Parameters sheet; test_reports_and_dashboard |
 | FR-RPT-005 | Dashboard | Must | Implemented | reports/dashboard.build role-based indicators with definitions and as-of; values from report functions |
 | FR-RPT-006 | Export audit | Must | Implemented | report.export / report.view audit entries with filters and row count |
-| FR-RPT-007 | Background generation | Should | Not implemented | Background generation of large exports not implemented (synchronous). |
+| FR-RPT-007 | Background generation | Should | Implemented | `POST /reports/{code}/exports` queues a REPORT_EXPORT job; the worker runs it as the requesting user (permissions and active status re-checked), stores the file privately and notifies the user; only the requester can download. Files expire after `report.export_retention_hours` (default 24, AC1) and are then deleted by the worker. Direct Excel/PDF exports above `report.sync_export_max_rows` (default 5,000) are refused with an offer to run them in the background. Report screen: Background export button and My exports panel. `test_report_exports.py`. |
 | FR-DOC-001 | Template management | Must | Implemented | Versioned templates per type/language on a fixed system layout (no HTML or template code accepted, AC1); owner legal text printed escaped and marked "Owner-supplied terms · version" (AC2); `{{placeholder}}` fields from a fixed list (unknown ones refused, values escaped); PNG/JPEG logo per draft version by its author; specimen preview (HTML in a sandboxed frame, PDF) of any version, never numbered or registered; activation by another user. `test_templates.py`. |
 | FR-DOC-002 | Pawn contract and pawn ticket | Must | Implemented | documents/* |
 | FR-DOC-003 | Repayment receipts | Must | Implemented | documents/* |

@@ -153,9 +153,16 @@ def reveal(customer_id: uuid.UUID, ident_id: uuid.UUID, body: RevealIn,
 async def upload_document(customer_id: uuid.UUID, file: UploadFile = File(...), doc_type: str = Form(..., max_length=40),
                           is_sensitive: bool = Form(True), retention_category: str | None = Form(None),
                           actor: Actor = Depends(require("customer.edit")), db: Session = Depends(get_db, scope="function")):
+    from app.core.errors import rule
+    from app.services import settings as settings_svc
     c = svc.get(db, actor, customer_id)
+    photo = doc_type.upper() == "PHOTO"
+    if photo and settings_svc.get(db, "customer.photo_permitted") is not True:
+        raise rule("FR-CUS-010", "Customer photographs are not permitted by policy (OQ-13)")
     data = await file.read()
-    f = files_svc.store_upload(db, actor, data, file.filename, ("application/pdf", "image/jpeg", "image/png"))
+    f = files_svc.store_upload(db, actor, data, file.filename,
+                               ("image/jpeg", "image/png") if photo else ("application/pdf", "image/jpeg", "image/png"))
+    is_sensitive = True if photo else is_sensitive
     doc = CustomerDocument(customer_id=c.id, file_id=f.id, doc_type=doc_type.upper(), is_sensitive=is_sensitive,
                            retention_category=retention_category, uploaded_by=actor.user_id)
     db.add(doc)

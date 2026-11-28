@@ -20,6 +20,7 @@ documentation: `/api/docs` when `EXPOSE_DOCS=true` and not in production (develo
 |---|---|
 | Auth | `/auth/login`, `/auth/logout`, `/auth/me`, `/auth/password/change`, `/auth/sessions`, `/auth/sessions/{id}/revoke`, `/auth/login/mfa`, `/auth/mfa` (+ `/setup`, `/enable`, `/recovery-codes`, `/disable`), `/users/{id}/mfa/reset`; administrators: `/sessions`, `/sessions/{id}/revoke`, `/users/{id}/sessions/revoke` |
 | Users & roles | `/users`, `/users/{id}`, `/users/{id}/status|unlock|reset-password`, `/roles`, `/roles/{id}/permissions`, `/permissions` |
+| Re-appraisal | `/contracts/{id}/items/{item_id}/reappraisals` (POST; shown in `/contracts/{id}/renewal-quote` `items`) |
 | Branch | `/branch-profile` (GET; PUT by owner or SYSADMIN with reason) |
 | Approvals | `/approval-requests`, `/approval-requests/{id}`, `/approval-requests/{id}/decision|cancel` (decision returns PENDING with `approvals` / `required_approvals` until enough distinct approvers have approved) |
 | Settings | `/settings`, `/settings/{key}` (PUT), `/settings/public/runtime`, `/holidays`, `/document-templates` (+ `/placeholders`, `/{id}/preview?format=html|pdf`, `/{id}/logo`, `/{id}/activate`) |
@@ -33,7 +34,7 @@ documentation: `/api/docs` when `EXPOSE_DOCS=true` and not in production (develo
 | Collections | `/collections/maturing`, `/collections/overdue`, `/contracts/{id}/contact-logs|notices|arrangements`, `/contact-logs`, `/notices`, `/jobs/daily-evaluation` |
 | Forfeiture | `/forfeiture/eligible`, `/contracts/{id}/forfeiture-reviews`, `/forfeiture/reviews`, `/forfeiture/items`, `/disposals` |
 | Cashier | `/cash-drawers`, `/cashier-sessions`, `/cashier-sessions/current`, `/{id}/close|reopen|confirm-opening|cancel-opening`, `/cash-transfers`, `/{id}/confirm|cancel`, `/reconciliations/daily` |
-| Reports | `/reports`, `/reports/{code}/runs` (`format` json/xlsx/pdf; `sort`, `order`, `page`, `page_size` — exports ignore paging), `/dashboard`, `/work-queue` |
+| Reports | `/reports`, `/reports/{code}/exports` (background, 202), `/reports/exports/mine`, `/reports/exports/{id}/download`, `/reports/{code}/runs` (`format` json/xlsx/pdf; `sort`, `order`, `page`, `page_size` — exports ignore paging), `/dashboard`, `/work-queue` |
 | Documents | `/documents`, `/documents/{id}/pdf`, `/documents/{id}/reprint` |
 | Other | `/search`, `/notifications`, `/notifications/mark`, `/audit-logs`, `/audit-logs/export`, `/health/live`, `/health/ready` |
 

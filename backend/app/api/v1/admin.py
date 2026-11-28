@@ -314,6 +314,7 @@ def runtime_settings(actor: Actor = Depends(authenticated), db: Session = Depend
         "forfeiture_enabled": settings_svc.get(db, "forfeiture.policy") is not None,
         "business_date": settings_svc.business_date(db).isoformat(),
         "timezone": settings_svc.get(db, "business.timezone"),
+        "customer_photo_permitted": settings_svc.get(db, "customer.photo_permitted") is True,
     }
 
 

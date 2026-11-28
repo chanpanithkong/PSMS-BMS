@@ -399,6 +399,23 @@ def renewal_quote(contract_id: uuid.UUID, as_of: date | None = None, principal_r
     return ren_svc.quote(db, actor, contract_id, as_of, principal_reduction, capitalise, method == "CASH")
 
 
+class ReappraisalIn(Strict):
+    condition_grade: str = Field(pattern="^(NEW|EXCELLENT|GOOD|FAIR|POOR|DAMAGED)$")
+    condition_notes: str | None = Field(default=None, max_length=2000)
+    market_value: DecimalStr
+    assessed_value: DecimalStr
+    valuation_basis: str = Field(min_length=3, max_length=2000)
+
+
+@router.post("/contracts/{contract_id}/items/{item_id}/reappraisals", status_code=201, tags=["Renewals"])
+def reappraise(contract_id: uuid.UUID, item_id: uuid.UUID, body: ReappraisalIn, actor: Actor = Depends(require("item.create")),
+               db: Session = Depends(get_db, scope="function")):
+    """FR-REN-007: new appraisal recorded for renewal; original appraisal records are never altered."""
+    rec = ren_svc.reappraise(db, actor, contract_id, item_id, body.model_dump())
+    return {"id": str(rec.id), "item_id": str(rec.item_id), "assessed_value": str(rec.assessed_value),
+            "market_value": str(rec.market_value), "business_date": rec.business_date.isoformat()}
+
+
 class RenewalIn(Strict):
     amount: DecimalStr
     method: str

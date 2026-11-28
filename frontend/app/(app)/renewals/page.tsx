@@ -10,9 +10,11 @@ import { Button } from "@/components/ui/button";
 import { Alert, Checkbox, Label } from "@/components/ui/primitives";
 import { ConfirmDialog, DL, Field, Money, MoneyInput, PageHeader, ReasonDialog, RuleList, Section } from "@/components/common";
 import { ContractCard, ContractLookup, MethodPicker, useMySession, type ContractSummary } from "@/components/counter";
+import { ReappraisalSection, type RenewalItem } from "@/components/reappraisal";
 
 interface RQ {
-  eligibility: { eligible: boolean; failing: { rule_id: string; message: string }[]; approval_required: { rule_id: string; message: string }[] };
+  eligibility: { eligible: boolean; failing: { rule_id: string; message: string }[]; approval_required: { rule_id: string; message: string }[]; reappraisal_required?: boolean };
+  items?: RenewalItem[];
   as_of?: string; currency?: string; required?: Record<string, string>; renewal_fees?: { fee_code: string; amount: string }[]; principal_reduction?: string;
   capitalised_interest?: string; amount?: string; cash_rounding_adjustment?: string; cash_payable?: string; new_principal?: string; new_start_date?: string;
   new_maturity_date?: string; new_grace_end_date?: string; previous_maturity?: string; renewal_no?: number; explanation?: string[];
@@ -33,13 +35,14 @@ function Renew() {
   const [askApproval, setAskApproval] = useState(false);
   const [result, setResult] = useState<{ renewal_id: string; ticket_number: string; new_maturity_date: string; previous_maturity: string; receipt_number: string | null; new_principal: string } | null>(null);
   const key = useRef(newKey());
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
     if (!c) { setRq(null); return; }
     const h = setTimeout(() => api.get<RQ>(`/contracts/${c.id}/renewal-quote`, { principal_reduction: reduction || "0", capitalise, method })
       .then(setRq).catch((e) => toast.error(errorMessage(e))), 250);
     return () => clearTimeout(h);
-  }, [c, reduction, capitalise, method]);
+  }, [c, reduction, capitalise, method, tick]);
   const cur = c?.currency ?? "";
   const payable = method === "CASH" ? rq?.cash_payable : rq?.amount;
   const blocked = !rq?.eligibility.eligible || (rq.eligibility.approval_required.length > 0 && !rq.approved_exception);
@@ -57,6 +60,8 @@ function Renew() {
               <RuleList items={rq.eligibility.approval_required} />
               {!rq.approved_exception && <Button size="sm" variant="outline" className="mt-2" onClick={() => setAskApproval(true)}>Request manager approval</Button>}</Alert>}
           </Section>}
+          {c && rq?.items && rq.items.length > 0 && !result && <ReappraisalSection contractId={c.id} items={rq.items} required={!!rq.eligibility.reappraisal_required}
+            canAppraise={can("item.create")} onSaved={() => setTick((t) => t + 1)} />}
           {rq?.amount && <Section title="Renewal quote">
             <DL cols={3} items={[...Object.entries(rq.required ?? {}).map(([k, v]) => [`${k.toLowerCase()} due`, <Money key={k} value={v} currency={cur} />] as [string, React.ReactNode]),
               ...(rq.renewal_fees ?? []).map((f) => [`Renewal fee ${f.fee_code}`, <Money key={f.fee_code} value={f.amount} currency={cur} />] as [string, React.ReactNode]),

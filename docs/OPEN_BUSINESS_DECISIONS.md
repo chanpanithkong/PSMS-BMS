@@ -69,3 +69,7 @@ UI: every policy screen shows a status badge (`Unconfigured`, `Draft`, `Pending 
 **Business-date cut-off (FR-CFG-007).** `business.date_cutoff` is **unset** (SRS default: disabled), so the business date is the calendar date in the shop time zone. If the owner sets one (e.g. "18:00"), postings at or after it count for the next business date, and cashier sessions should be closed before the cut-off.
 
 **Mandatory two-step sign-in (FR-AUTH-010).** `auth.mfa_required_roles` is seeded **empty**: anyone may turn it on, nobody is forced. The SRS suggests roles with approval or administrative permissions — e.g. `["OWNER", "MANAGER", "SYSADMIN", "ACCOUNTANT"]`. Owner and technical administrator to decide; staff in those roles then need a phone with an authenticator app.
+
+**Customer photographs (FR-CUS-010, OQ-13).** `customer.photo_permitted` is **unset**, so photographs cannot be taken or uploaded. Owner and legal adviser to decide whether photographing customers is permitted (consent, retention); once approved, the customer page offers webcam capture.
+
+**Re-appraisal before renewal (FR-REN-007).** `renewal.reappraisal_required` is seeded **false**: staff may re-appraise items at renewal but are not forced to. Owner to decide whether some or all renewals need a fresh appraisal (e.g. for gold when prices move).

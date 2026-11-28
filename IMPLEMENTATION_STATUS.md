@@ -6,7 +6,7 @@ one role per user, one item per contract, fixed annual interest, unversioned pro
 ## Verified
 | Check | Result |
 |---|---|
-| Backend tests (pytest, PostgreSQL 16) | **119 passed** — engine E1–E18, auth/RBAC/approvals, 16 end-to-end API workflows, 6 contract-amendment tests, 6 opening-float tests, 4 concurrency tests, 5 multi-approver tests, 2 branch-isolation tests, 3 report-paging tests, 6 integrity-recompute tests, 2 location-hierarchy tests, 3 business-settings tests, 3 template tests, 3 session tests, 5 MFA tests |
+| Backend tests (pytest, PostgreSQL 16) | **128 passed** — engine E1–E18, auth/RBAC/approvals, 16 end-to-end API workflows, 6 contract-amendment tests, 6 opening-float tests, 4 concurrency tests, 5 multi-approver tests, 2 branch-isolation tests, 3 report-paging tests, 6 integrity-recompute tests, 2 location-hierarchy tests, 3 business-settings tests, 3 template tests, 3 session tests, 5 MFA tests, 4 background-export tests, 1 customer-photo test, 4 re-appraisal tests |
 | Playwright E2E against the Docker stack | **4 passed** — workflows 1, 2, 4, 5 through the real UI |
 | Frontend | `tsc` strict clean, ESLint 0 errors, `next build` 56 routes |
 | Docker Compose | db, backend, worker, frontend all healthy on Docker Desktop (Windows) |
