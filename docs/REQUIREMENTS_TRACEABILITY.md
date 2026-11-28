@@ -2,7 +2,7 @@
 
 Status: **Implemented** = behaviour present in the backend service and API (and UI where applicable); where the evidence names a test, it is covered by an automated test — otherwise it is implemented but not separately tested; **Partial** = implemented with the stated gap; **Not implemented** = absent. Evidence names the module or test. Business policies remain configurable and unapproved — see OPEN_BUSINESS_DECISIONS.md.
 
-Summary: Implemented: 140, Partial: 15, Not implemented: 4, Won't (SRS): 1 (of 160 functional requirements).
+Summary: Implemented: 141, Partial: 14, Not implemented: 4, Won't (SRS): 1 (of 160 functional requirements).
 
 | ID | Title | Priority | Status | Evidence / gap |
 |---|---|---|---|---|
@@ -76,7 +76,7 @@ Summary: Implemented: 140, Partial: 15, Not implemented: 4, Won't (SRS): 1 (of 1
 | FR-PAY-005 | Receipts | Must | Implemented | services/payments |
 | FR-PAY-006 | Payment history | Must | Implemented | services/payments |
 | FR-PAY-007 | Duplicate request prevention | Must | Implemented | core/idempotency (replay, 422 reuse, 409 in progress); duplicate reference check; test_disbursement_rules, test_overpayment_and_duplicate_reference |
-| FR-PAY-008 | Concurrency control on contract balances | Must | Partial | SELECT … FOR UPDATE on contract/session/numbering in fixed order. Concurrent double-payment test (TST-034) not executed. |
+| FR-PAY-008 | Concurrency control on contract balances | Must | Implemented | SELECT … FOR UPDATE on contract/session/numbering in fixed order. TST-034 in `test_concurrency.py`: two counters paying at once are serialised (second payment allocated from the first one's interest-paid-to date), simultaneous redemptions post once, a parallel duplicate idempotency key posts once, a held contract lock makes the payment wait. Removing the contract lock makes the race tests fail. |
 | FR-PAY-009 | Customer credit and refunds | Must | Implemented | refund request/approval/payout; credit available check (BR-REV-003); Repayments → Reversals & refunds |
 | FR-PAY-010 | Authorised corrections | Must | Implemented | posted rows protected by DB triggers (test_immutability_triggers); corrections only by reversal/waiver/write-off |
 | FR-PAY-011 | Payment reversal | Must | Implemented | services/payments |
