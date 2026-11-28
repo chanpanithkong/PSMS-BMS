@@ -320,7 +320,12 @@ def runtime_settings(actor: Actor = Depends(authenticated), db: Session = Depend
 
 
 def _audit_query(actor: Actor, date_from, date_to, user_id, action, entity_type, entity_id, contract_id, outcome):
-    stmt = select(AuditLog)
+    # FR-AUTH-011: own branches only; branch-less entries (anonymous sign-in attempts, system jobs) are security
+    # records for the technical administrator and auditor.
+    scope = AuditLog.branch_id.in_(actor.branch_ids)
+    if "SYSADMIN" in actor.roles or "AUDITOR" in actor.roles:
+        scope = or_(scope, AuditLog.branch_id.is_(None))
+    stmt = select(AuditLog).where(scope)
     if "AUDITOR" not in actor.roles and "OWNER" not in actor.roles and "SYSADMIN" not in actor.roles:
         if "ACCOUNTANT" in actor.roles:   # ACCOUNTANT (finance) — limited view per Appendix A
             stmt = stmt.where(or_(AuditLog.action.like("payment.%"), AuditLog.action.like("cash.%"),

@@ -23,6 +23,7 @@ No compliance with any standard is claimed (SRS CN-07). Reference: OWASP ASVS co
 * DOB and address masked for roles without customer edit / ID view.
 * Uploads: 10 MB limit, content type from magic bytes (PDF/JPEG/PNG), random storage keys, never publicly served.
 * Audit log, ledger, cash and custody movements, term versions and documents are immutable at database level (triggers).
+* Audit log reads are scoped to the user's branch (FR-AUTH-011); entries with no branch (anonymous sign-in attempts, system jobs) are visible only to SYSADMIN and AUDITOR.
 
 ## Hardening in the delivered configuration
 * Containers run as non-root; API and DB ports are not published; OpenAPI docs disabled unless `EXPOSE_DOCS=true` outside production.

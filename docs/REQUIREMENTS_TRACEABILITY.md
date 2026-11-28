@@ -2,7 +2,7 @@
 
 Status: **Implemented** = behaviour present in the backend service and API (and UI where applicable); where the evidence names a test, it is covered by an automated test — otherwise it is implemented but not separately tested; **Partial** = implemented with the stated gap; **Not implemented** = absent. Evidence names the module or test. Business policies remain configurable and unapproved — see OPEN_BUSINESS_DECISIONS.md.
 
-Summary: Implemented: 142, Partial: 13, Not implemented: 4, Won't (SRS): 1 (of 160 functional requirements).
+Summary: Implemented: 143, Partial: 12, Not implemented: 4, Won't (SRS): 1 (of 160 functional requirements).
 
 | ID | Title | Priority | Status | Evidence / gap |
 |---|---|---|---|---|
@@ -16,7 +16,7 @@ Summary: Implemented: 142, Partial: 13, Not implemented: 4, Won't (SRS): 1 (of 1
 | FR-AUTH-008 | Login throttling and lockout | Must | Implemented | auth.check_rate + lockout after 5 failures; test_lockout_after_five_failures, test_login_rate_limit_per_user |
 | FR-AUTH-009 | Password policy | Must | Implemented | security.password_problems (length 12, deny-list), Argon2id |
 | FR-AUTH-010 | Multi-factor authentication | Should | Not implemented | MFA (TOTP) not implemented. |
-| FR-AUTH-011 | Branch-level access | Must | Partial | branch_id on all operational records; every query filtered by actor.branch_ids. Single branch only; second-branch isolation test not written. |
+| FR-AUTH-011 | Branch-level access | Must | Implemented | branch_id on all operational records; every query filtered by actor.branch_ids. `test_branch_isolation.py` creates a second branch and calls every GET endpoint with branch A ids as a branch B owner (none reveal branch A data), and refuses writes on branch A records. It found the audit log unscoped — fixed (branch-less entries visible to SYSADMIN and AUDITOR only). Single-branch release: no branch management screen. |
 | FR-AUTH-012 | Transaction approval workflow | Must | Implemented | services/approvals (permission, band, BR-AUT-002 exclusions, execute in same transaction); test_self_approval_blocked, workflow tests |
 | FR-AUTH-013 | Audit logging of access events | Must | Implemented | audit of login/logout/failures/lockout/password/role changes; denied sensitive operations audited in deps.require |
 | FR-CUS-001 | Customer registration | Must | Implemented | services/customers, api/v1/customers |
