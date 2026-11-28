@@ -1,0 +1,191 @@
+# Requirements Traceability — PSMS-SRS-001 v0.9
+
+Status: **Implemented** = behaviour present in the backend service and API (and UI where applicable); where the evidence names a test, it is covered by an automated test — otherwise it is implemented but not separately tested; **Partial** = implemented with the stated gap; **Not implemented** = absent. Evidence names the module or test. Business policies remain configurable and unapproved — see OPEN_BUSINESS_DECISIONS.md.
+
+Summary: Implemented: 138, Partial: 16, Not implemented: 5, Won't (SRS): 1 (of 160 functional requirements).
+
+| ID | Title | Priority | Status | Evidence / gap |
+|---|---|---|---|---|
+| FR-AUTH-001 | Login | Must | Implemented | services/auth.login; tests test_login_generic_error, test_lockout |
+| FR-AUTH-002 | Logout | Must | Implemented | auth.logout; test_logout_revokes_session |
+| FR-AUTH-003 | User management | Must | Implemented | auth.create_user/update_user/set_status/unlock; test_deactivation_revokes_sessions, test_cannot_change_own_roles_or_status |
+| FR-AUTH-004 | Password reset | Must | Partial | Administrator reset with forced change implemented (test_temporary_password_must_be_changed). Self-service email reset not implemented (no email provider). |
+| FR-AUTH-005 | Role-based access control | Must | Implemented | core/deps.require on every route; test_every_route_has_permission_mapping |
+| FR-AUTH-006 | Permission management | Must | Implemented | auth.set_role_permissions/create_role (copy template, reason for sensitive, owner notified, sessions revoked on reduction); Settings → Roles |
+| FR-AUTH-007 | Session security | Must | Partial | HttpOnly SameSite cookies, Secure flag via SECURE_COOKIES, idle (15 min) and absolute (10 h) timeout, CSRF double-submit (test_csrf_required), own session list. Uses server-side opaque sessions instead of access/refresh token rotation; admin session list/revoke UI not built. |
+| FR-AUTH-008 | Login throttling and lockout | Must | Implemented | auth.check_rate + lockout after 5 failures; test_lockout_after_five_failures, test_login_rate_limit_per_user |
+| FR-AUTH-009 | Password policy | Must | Implemented | security.password_problems (length 12, deny-list), Argon2id |
+| FR-AUTH-010 | Multi-factor authentication | Should | Not implemented | MFA (TOTP) not implemented. |
+| FR-AUTH-011 | Branch-level access | Must | Partial | branch_id on all operational records; every query filtered by actor.branch_ids. Single branch only; second-branch isolation test not written. |
+| FR-AUTH-012 | Transaction approval workflow | Must | Implemented | services/approvals (permission, band, BR-AUT-002 exclusions, execute in same transaction); test_self_approval_blocked, workflow tests |
+| FR-AUTH-013 | Audit logging of access events | Must | Implemented | audit of login/logout/failures/lockout/password/role changes; denied sensitive operations audited in deps.require |
+| FR-CUS-001 | Customer registration | Must | Implemented | services/customers, api/v1/customers |
+| FR-CUS-002 | Unique customer number | Must | Implemented | core/numbering FOR UPDATE sequence; test_numbering_pattern_setting |
+| FR-CUS-003 | Contact information | Must | Implemented | services/customers, api/v1/customers |
+| FR-CUS-004 | Identification information | Must | Implemented | Fernet-encrypted ID numbers, keyed hash, masked display, audited reveal; test_id_masking |
+| FR-CUS-005 | Duplicate detection | Must | Implemented | customers.find_duplicates (ID, name+DOB, phone), manager override; test_duplicate_id_blocked |
+| FR-CUS-006 | Customer search | Must | Implemented | customers.search (number, name Latin/Khmer, phone, contract/ticket, ID number with customer.id.view, audited); trigram indexes. Performance target not measured. |
+| FR-CUS-007 | Customer profile and transaction history | Must | Implemented | services/customers, api/v1/customers |
+| FR-CUS-008 | Active contracts and outstanding balances | Must | Implemented | services/customers, api/v1/customers |
+| FR-CUS-009 | Customer documents | Must | Implemented | services/customers, api/v1/customers |
+| FR-CUS-010 | Customer photograph | Could | Partial | Document/photo upload implemented; dedicated webcam capture for customer photograph not implemented (item photos support camera capture). |
+| FR-CUS-011 | Privacy and access restrictions | Must | Implemented | services/customers, api/v1/customers |
+| FR-CUS-012 | Customer status and restrictions | Should | Implemented | customer status with reason; BR-CUS-003 in contracts.eligibility; test_blocked_customer_and_unverified_id |
+| FR-ITM-001 | Item registration | Must | Implemented | services/items, api/v1/items |
+| FR-ITM-002 | Item categories | Must | Implemented | services/items, api/v1/items |
+| FR-ITM-003 | Serial numbers and identifying characteristics | Must | Implemented | services/items, api/v1/items |
+| FR-ITM-004 | Condition assessment | Must | Implemented | condition grade/checklist; observations recorded separately after activation (item_appraisals) |
+| FR-ITM-005 | Photographs | Must | Implemented | services/items, api/v1/items |
+| FR-ITM-006 | Estimated market value | Must | Implemented | services/items, api/v1/items |
+| FR-ITM-007 | Assessed collateral value | Must | Implemented | services/items, api/v1/items |
+| FR-ITM-008 | Storage location | Must | Partial | Location hierarchy and single current location implemented; capacity warning implemented. Location tree view is a flat list. |
+| FR-ITM-009 | Item movement history | Must | Implemented | services/items, api/v1/items |
+| FR-ITM-010 | Item status management | Must | Implemented | services/items, api/v1/items |
+| FR-ITM-011 | Item labels | Could | Implemented | /items/{id}/label Code 128 SVG encoding item number only |
+| FR-CTR-001 | Contract creation | Must | Implemented | services/contracts |
+| FR-CTR-002 | Loan approval | Must | Implemented | services/contracts |
+| FR-CTR-003 | Contract numbering | Must | Implemented | contract & ticket numbers at activation; renewal suffix -Rn (test_workflow3_renewal_e13) |
+| FR-CTR-004 | Customer and item linkage | Must | Implemented | services/contracts |
+| FR-CTR-005 | Contract terms | Must | Implemented | services/contracts |
+| FR-CTR-006 | Maturity date | Must | Implemented | services/contracts |
+| FR-CTR-007 | Fees and charges at origination | Must | Implemented | services/contracts |
+| FR-CTR-008 | Activation and loan disbursement | Must | Implemented | contracts.activate (one transaction, idempotent, insufficient cash check); test_disbursement_rules, E2E 1 |
+| FR-CTR-009 | Contract printing | Must | Implemented | documents/service.contract_docs (contract, ticket with barcode, loan receipt), reprint marked COPY |
+| FR-CTR-010 | Contract status management | Must | Implemented | services/contracts |
+| FR-CTR-011 | Contract amendments | Must | Not implemented | Contract amendments workflow (CONTRACT_AMENDMENT) not implemented. Fee waivers (approved) are available separately. |
+| FR-CTR-012 | Contract history | Must | Implemented | contracts.timeline from audit; Contract → Timeline tab |
+| FR-CTR-013 | Contract cancellation | Must | Implemented | services/contracts |
+| FR-CALC-001 | Single calculation service | Must | Implemented | calc/engine (tests/test_engine.py) |
+| FR-CALC-002 | Interest methods | Must | Implemented | calc/engine M1–M4, M5 as renewal capitalisation; tests E1–E9, E15, TST-015 |
+| FR-CALC-003 | Fee calculation | Must | Implemented | calc/engine (tests/test_engine.py) |
+| FR-CALC-004 | Overdue charges | Should | Implemented | engine.accrued_overdue (daily %, fixed per period, cap); E12, TST-011/013 |
+| FR-CALC-005 | Day counting and minimum charge | Must | Implemented | calc/engine (tests/test_engine.py) |
+| FR-CALC-006 | Rounding | Must | Implemented | calc/engine (tests/test_engine.py) |
+| FR-CALC-007 | Maturity and grace dates | Must | Implemented | engine.maturity_date (days/months, end of month, following business day with holidays); E18, TST-018 |
+| FR-CALC-008 | Partial repayment calculation | Must | Implemented | calc/engine (tests/test_engine.py) |
+| FR-CALC-009 | Early repayment | Must | Implemented | calc/engine (tests/test_engine.py) |
+| FR-CALC-010 | Outstanding balance and redemption quote | Must | Implemented | calc/engine (tests/test_engine.py) |
+| FR-CALC-011 | Renewal calculation | Must | Implemented | calc/engine (tests/test_engine.py) |
+| FR-CALC-012 | Recalculation after reversal | Must | Implemented | payments._exec_reversal restores interest_paid_to; test_workflow2 (TST-062: payoff 526.50 after reversal = E2+E12) |
+| FR-CALC-013 | Policy versioning | Must | Implemented | loan_products versioned (code, version); contract_terms stores full parameter copy |
+| FR-CALC-014 | Calculation explanation | Should | Implemented | calc/engine (tests/test_engine.py) |
+| FR-PAY-001 | Record full repayment | Must | Implemented | services/payments |
+| FR-PAY-002 | Record partial repayment | Must | Implemented | services/payments |
+| FR-PAY-003 | Payment allocation | Must | Implemented | services/payments |
+| FR-PAY-004 | Payment methods | Must | Implemented | services/payments |
+| FR-PAY-005 | Receipts | Must | Implemented | services/payments |
+| FR-PAY-006 | Payment history | Must | Implemented | services/payments |
+| FR-PAY-007 | Duplicate request prevention | Must | Implemented | core/idempotency (replay, 422 reuse, 409 in progress); duplicate reference check; test_disbursement_rules, test_overpayment_and_duplicate_reference |
+| FR-PAY-008 | Concurrency control on contract balances | Must | Partial | SELECT … FOR UPDATE on contract/session/numbering in fixed order. Concurrent double-payment test (TST-034) not executed. |
+| FR-PAY-009 | Customer credit and refunds | Must | Implemented | refund request/approval/payout; credit available check (BR-REV-003); Repayments → Reversals & refunds |
+| FR-PAY-010 | Authorised corrections | Must | Implemented | posted rows protected by DB triggers (test_immutability_triggers); corrections only by reversal/waiver/write-off |
+| FR-PAY-011 | Payment reversal | Must | Implemented | services/payments |
+| FR-PAY-012 | Outstanding balance recalculation | Must | Partial | Balances always derived from ledger (no cached balance table). Daily integrity job checks allocation totals and negative balances; full recomputation of cached interest_paid_to not compared. |
+| FR-REN-001 | Identify eligible contracts | Must | Implemented | services/renewals |
+| FR-REN-002 | Calculate renewal amount | Must | Implemented | services/renewals |
+| FR-REN-003 | Record renewal payment | Must | Implemented | services/renewals |
+| FR-REN-004 | Renewal approval | Should | Implemented | RENEWAL_EXCEPTION approval for over-max or post-grace renewals; test_renewal_after_grace_requires_approval |
+| FR-REN-005 | Updated documents | Must | Implemented | services/renewals |
+| FR-REN-006 | Preserve original terms and renewal history | Must | Implemented | services/renewals |
+| FR-REN-007 | Re-appraisal on renewal | Could | Partial | Item observations/re-appraisal records exist; no dedicated re-appraisal step inside the renewal screen. |
+| FR-RED-001 | Identify contract for redemption | Must | Implemented | services/redemption |
+| FR-RED-002 | Calculate redemption amount | Must | Implemented | services/redemption |
+| FR-RED-003 | Confirm payment completion | Must | Implemented | services/redemption |
+| FR-RED-004 | Verify customer and authorisation | Must | Implemented | ticket match, identity check, representative rule, lost-ticket via approved exception; test_workflow4 |
+| FR-RED-005 | Record release | Must | Implemented | services/redemption |
+| FR-RED-006 | Redemption receipt | Must | Implemented | services/redemption |
+| FR-RED-007 | Update custody records | Must | Implemented | services/redemption |
+| FR-RED-008 | Exception release | Must | Implemented | EXCEPTION_RELEASE (owner), optional write-off posted as WRITE_OFF charges; flagged in RPT-10/RPT-16. Not covered by an automated test. |
+| FR-RED-009 | Release reversal | Should | Implemented | same-day RELEASE_REVERSAL approval, correction movement. Not covered by an automated test. |
+| FR-MAT-001 | Upcoming maturity list | Must | Implemented | services/collections |
+| FR-MAT-002 | Daily status evaluation | Must | Implemented | collections.daily_evaluation idempotent per date (daily_evaluations unique), worker every 5 min, manual run; conditions derived. Missed-day backfill evaluates current date only. |
+| FR-MAT-003 | Maturity notifications | Should | Partial | In-app staff notifications for maturing/overdue contracts. Customer reminders (SMS/email) not implemented. |
+| FR-MAT-004 | Grace period handling | Must | Implemented | services/collections |
+| FR-MAT-005 | Overdue tracking | Must | Implemented | services/collections |
+| FR-MAT-006 | Approved overdue charges | Should | Implemented | services/collections |
+| FR-MAT-007 | Customer contact log and notices | Must | Implemented | services/collections |
+| FR-MAT-008 | Forfeiture eligibility review list | Must | Implemented | services/collections |
+| FR-MAT-009 | Payment arrangement hold | Could | Implemented | PAYMENT_ARRANGEMENT approval sets arrangement_until; excluded from eligibility |
+| FR-INV-001 | Intake into custody | Must | Implemented | services/items, services/forfeiture |
+| FR-INV-002 | Items held in custody | Must | Implemented | services/items, services/forfeiture |
+| FR-INV-003 | Item transfers | Must | Partial | Transfers between locations recorded with reason. Inter-site (branch) transfers with receiver confirmation not applicable in single-branch release. |
+| FR-INV-004 | Physical inventory verification | Must | Implemented | stock counts (scan, submit, manager sign-off by another user, incidents for variances) |
+| FR-INV-005 | Missing or damaged items | Must | Implemented | services/items, services/forfeiture |
+| FR-INV-006 | Unredeemed items | Must | Implemented | services/items, services/forfeiture |
+| FR-INV-007 | Forfeiture review and approval | Must | Implemented | forfeiture.open_review/_exec_forfeiture with eligibility re-check, legal reference, outstanding snapshot; test_workflow6 |
+| FR-INV-008 | Disposal approval | Must | Implemented | services/items, services/forfeiture |
+| FR-INV-009 | Item sale and disposal records | Must | Implemented | forfeiture.record_disposal (min price, proceeds via session, surplus/deficit snapshot, PENDING_POLICY flag); test_workflow6 |
+| FR-INV-010 | Disposition traceability | Must | Implemented | services/items, services/forfeiture |
+| FR-CSH-001 | Open cashier session | Must | Partial | One open session per cashier/drawer (partial unique indexes), denomination count. Second-user confirmation of the opening float and automatic comparison to previous closing not implemented. |
+| FR-CSH-002 | Opening balance | Must | Implemented | services/cash |
+| FR-CSH-003 | Cash receipts | Must | Implemented | services/cash |
+| FR-CSH-004 | Loan disbursements and cash disbursements | Must | Implemented | services/cash |
+| FR-CSH-005 | Cash transfers | Should | Implemented | cash transfers with threshold approval and receiver ≠ sender confirmation; test_cash_transfer_dual_control |
+| FR-CSH-006 | Operating expenses (optional) | Could | Not implemented | Petty-cash operating expenses not implemented (Could). |
+| FR-CSH-007 | Close session | Must | Implemented | close with count, expected formula, blind-count option; test_workflow5 |
+| FR-CSH-008 | Cash differences and adjustment approval | Must | Implemented | CASH_DIFFERENCE approval above tolerance, OVER_SHORT movement; test_workflow5 |
+| FR-CSH-009 | Reconciliation reports | Must | Implemented | services/cash |
+| FR-CSH-010 | Session reopening control | Must | Implemented | closed sessions reject movements; SESSION_REOPEN owner approval |
+| FR-FIN-001 | Outstanding principal report | Must | Implemented | reports/catalogue |
+| FR-FIN-002 | Disbursement and repayment reports | Must | Implemented | reports/catalogue |
+| FR-FIN-003 | Income report | Must | Implemented | reports/catalogue |
+| FR-FIN-004 | Refunds and reversals report | Must | Implemented | reports/catalogue |
+| FR-FIN-005 | Daily transaction summary | Must | Implemented | reports/catalogue |
+| FR-FIN-006 | Disposal results | Must | Implemented | reports/catalogue |
+| FR-FIN-007 | Financial reconciliation | Must | Implemented | reports FIN-07 principal reconciliation; test_reports_and_dashboard (difference 0) |
+| FR-FIN-008 | Profit and loss summary (operational) | Should | Implemented | reports FIN-08 labelled 'Operational, not statutory' (no expenses, FR-CSH-006 not used) |
+| FR-FIN-009 | Excel exports | Must | Implemented | reports/catalogue |
+| FR-FIN-010 | Full accounting (future) | Won’t | Won't (SRS) | Full accounting out of scope (AS-07). |
+| FR-RPT-001 | Report catalogue | Must | Implemented | reports/* |
+| FR-RPT-002 | Filters, sorting, pagination | Must | Partial | Filters per report and required-filter validation; JSON report runs are not paginated or sortable server-side (capped by data volume). |
+| FR-RPT-003 | PDF output | Must | Implemented | reports/export.to_pdf with header, filters, generation time/user, page numbers |
+| FR-RPT-004 | Excel output | Must | Implemented | reports/export.to_xlsx numeric cells + Parameters sheet; test_reports_and_dashboard |
+| FR-RPT-005 | Dashboard | Must | Implemented | reports/dashboard.build role-based indicators with definitions and as-of; values from report functions |
+| FR-RPT-006 | Export audit | Must | Implemented | report.export / report.view audit entries with filters and row count |
+| FR-RPT-007 | Background generation | Should | Not implemented | Background generation of large exports not implemented (synchronous). |
+| FR-DOC-001 | Template management | Must | Partial | Versioned templates per type/language with owner legal text (escaped), activation by another user. Layout is a fixed system template; no HTML editing or preview screen. |
+| FR-DOC-002 | Pawn contract and pawn ticket | Must | Implemented | documents/* |
+| FR-DOC-003 | Repayment receipts | Must | Implemented | documents/* |
+| FR-DOC-004 | Renewal agreements | Must | Implemented | documents/* |
+| FR-DOC-005 | Redemption receipts | Must | Implemented | documents/* |
+| FR-DOC-006 | Customer notices | Must | Implemented | notices generated (PDF via worker), delivery recorded; required for forfeiture |
+| FR-DOC-007 | Document register | Must | Implemented | document_records with checksum, template version, snapshot; immutable (trigger) |
+| FR-DOC-008 | In-application notifications | Must | Implemented | documents/* |
+| FR-DOC-009 | Optional email/SMS | Could | Not implemented | Email/SMS not implemented (Could). |
+| FR-DOC-010 | Khmer and Unicode support | Must | Partial | UTF-8 storage, Khmer name fields, Noto fonts (incl. Khmer) in the backend image, Khmer UI catalogue scaffold. Khmer translations and reference rendering test (TST-095) pending. |
+| FR-CFG-001 | Loan products and interest configuration | Must | Implemented | products service: all parameters mandatory, validation, enabled methods, max rates, owner approval; Settings → Loan products |
+| FR-CFG-002 | Fee configuration | Must | Implemented | services/settings, services/products |
+| FR-CFG-003 | Item categories and appraisal checklists | Must | Implemented | services/settings, services/products |
+| FR-CFG-004 | Loan terms and calendar | Must | Implemented | services/settings, services/products |
+| FR-CFG-005 | Approval thresholds | Must | Partial | Thresholds and amount bands configurable and versioned. Multi-approver rules (number of approvers) not implemented — single approver. |
+| FR-CFG-006 | Numbering | Must | Implemented | numbering.patterns technical setting; test_numbering_pattern_setting |
+| FR-CFG-007 | Business settings | Must | Partial | Branch profile seeded (no edit screen), currencies, payment methods, time zone, required fields, ID types, tolerance via settings. Business-date cut-off not implemented (SRS default disabled). |
+| FR-CFG-008 | Document templates | Must | Implemented | services/settings, services/products |
+| FR-CFG-009 | User roles | Must | Implemented | services/settings, services/products |
+| FR-CFG-010 | Policy change approval | Must | Implemented | POLICY_CHANGE approval for products and policy settings, drafter ≠ approver; test_policy_change_requires_owner_approval |
+| FR-CFG-011 | Forfeiture and disposal policy settings | Must | Implemented | forfeiture.policy and disposal settings; forfeiture disabled until approved (test_workflow6) |
+| FR-CFG-012 | Audit records | Must | Implemented | core/audit in the same transaction; DB triggers make audit_logs append-only (test_immutability_triggers) instead of role privileges |
+| FR-CFG-013 | Audit review | Must | Implemented | /audit-logs search, CSV export (audited), RPT-16 exceptions |
+
+## Non-functional requirements (selected)
+
+| ID | Status | Evidence / gap |
+|---|---|---|
+| NFR-SEC-002 | Implemented | deny-by-default `require()` on all routes; route-mapping test |
+| NFR-SEC-003 | Implemented | Argon2id hashes |
+| NFR-SEC-004 | Implemented | HttpOnly/SameSite cookies, Secure via SECURE_COOKIES, CSRF header |
+| NFR-SEC-005 | Not implemented | TLS terminates at an external reverse proxy (not shipped); see SECURITY.md |
+| NFR-SEC-006 | Partial | ID numbers encrypted (Fernet) with key outside DB; volume/backup encryption is an operations task |
+| NFR-SEC-007 | Implemented | Pydantic strict models (extra=forbid), decimal strings, float rejected; test_unknown_fields_rejected |
+| NFR-SEC-009 | Partial | Login rate limit per IP+user and per IP; general API 300/min limit not implemented |
+| NFR-SEC-011 | Implemented | upload size limit, magic-byte type check, random storage keys, authorised download only |
+| NFR-SEC-013 | Implemented | docs disabled in production (EXPOSE_DOCS), security headers, non-root containers, API not published |
+| NFR-FIN-001/002 | Implemented | Decimal only; E1–E18 unit tests. Property-based comparison (TST-019) not written |
+| NFR-INT-003 | Implemented | immutability triggers on ledger, movements, audit, terms, documents |
+| NFR-INT-004 | Partial | daily integrity check (allocations vs payments, negative balances); `python -m app.integrity` |
+| NFR-REL-001 | Implemented | documents generated via outbox jobs; failures retried, never roll back postings |
+| NFR-MNT-003 | Partial | engine fully unit-tested; coverage not measured |
+| NFR-PERF-* | Not verified | no load tests run |
+| NFR-BKP-001…006 | Partial | pg_dump + file archive scripts, restore drill verified into a scratch DB; WAL/PITR, encryption and off-site copy are operations tasks |
+| NFR-PRIV-004 | Not implemented | retention/anonymisation job pending OQ-18 |
+| NFR-ACC-002 | Partial | labelled controls (Field component), keyboard navigation; no axe scan run |

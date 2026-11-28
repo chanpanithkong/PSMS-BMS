@@ -1,54 +1,77 @@
+# PSMS production-style deployment (Windows Docker Desktop or Linux). All secrets come from .env.
+# Only the web frontend is published; the API and database stay on the internal network.
+name: psms
+
+x-backend-env: &backend-env
+  APP_ENV: ${APP_ENV:-production}
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-psms}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-psms}
+  SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+  ID_ENCRYPTION_KEY: ${ID_ENCRYPTION_KEY:?Set ID_ENCRYPTION_KEY in .env}
+  INITIAL_ADMIN_USERNAME: ${INITIAL_ADMIN_USERNAME:-sysadmin}
+  INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
+  SECURE_COOKIES: ${SECURE_COOKIES:-false}
+  SESSION_IDLE_MINUTES: ${SESSION_IDLE_MINUTES:-15}
+  EXPOSE_DOCS: ${EXPOSE_DOCS:-false}
+  FILE_STORAGE_PATH: /var/lib/psms/files
+
 services:
   db:
     image: postgres:16
+    restart: unless-stopped
     environment:
-      POSTGRES_DB: psms
-      POSTGRES_USER: psms
+      POSTGRES_DB: ${POSTGRES_DB:-psms}
+      POSTGRES_USER: ${POSTGRES_USER:-psms}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      TZ: ${TZ:-Asia/Phnom_Penh}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data
+      - ./backups:/backups
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U psms"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-psms} -d ${POSTGRES_DB:-psms}"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
+
   backend:
     build: ./backend
-    environment:
-      DATABASE_URL: postgresql+psycopg://psms:${POSTGRES_PASSWORD}@db:5432/psms
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
-      SECURE_COOKIE: "false"
-      PSMS_ID_KEY: ${PSMS_ID_KEY:-}
+    image: psms-backend:latest
+    restart: unless-stopped
+    command: ["api"]
+    environment: *backend-env
     volumes:
-      - private_files:/var/lib/psms/files
-    ports:
-      - "127.0.0.1:8000:8000"
+      - files:/var/lib/psms/files
     depends_on:
       db:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health/live', timeout=3)"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
+
   worker:
-    build: ./backend
-    command: ["python", "worker.py"]
-    environment:
-      DATABASE_URL: postgresql+psycopg://psms:${POSTGRES_PASSWORD}@db:5432/psms
+    image: psms-backend:latest
+    restart: unless-stopped
+    command: ["worker"]
+    environment: *backend-env
+    volumes:
+      - files:/var/lib/psms/files
     depends_on:
       backend:
         condition: service_healthy
-    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "grep -q app.worker /proc/1/cmdline || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
   frontend:
-    build: ./fontend
+    build: ./frontend
+    image: psms-frontend:latest
+    restart: unless-stopped
     environment:
       API_URL: http://backend:8000
     ports:
-      - "127.0.0.1:3000:3000"
+      - "${PSMS_BIND:-127.0.0.1}:${PSMS_HTTP_PORT:-3000}:3000"
     depends_on:
       backend:
         condition: service_healthy
+
 volumes:
-  postgres_data:
-  private_files:
+  pgdata:
+  files:

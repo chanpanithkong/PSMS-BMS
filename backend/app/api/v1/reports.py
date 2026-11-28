@@ -25,7 +25,7 @@ def list_reports(actor: Actor = Depends(authenticated)):
 
 
 @router.post("/{code}/runs")
-def run(code: str, body: RunIn, actor: Actor = Depends(authenticated), db: Session = Depends(get_db)):
+def run(code: str, body: RunIn, actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
     """Permission is enforced per report inside catalogue.run (FR-RPT-001 AC1)."""
     rep = catalogue.run(db, actor, code, body.filters)
     if body.format == "json":

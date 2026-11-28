@@ -19,18 +19,21 @@ _rate_lock = threading.Lock()
 _attempts: dict[str, deque] = defaultdict(deque)
 
 
-def check_rate(ip: str | None) -> None:
-    """NFR-SEC-009: login attempts per IP per minute (in-process; single API instance)."""
+def check_rate(ip: str | None, username: str = "") -> None:
+    """NFR-SEC-009: login attempts per minute — per (IP, username) and an IP-wide ceiling of 6× that limit
+    (a shop counter shares one IP behind the frontend proxy). In-process; single API instance per worker."""
     limit = get_settings().login_rate_per_minute
-    key = ip or "unknown"
     now = time.monotonic()
+    keys = [(f"{ip or 'unknown'}|{username.strip().lower()}", limit), (f"{ip or 'unknown'}|*", limit * 6)]
     with _rate_lock:
-        q = _attempts[key]
-        while q and now - q[0] > 60:
-            q.popleft()
-        if len(q) >= limit:
-            raise ApiError(429, "RATE_LIMITED", "Too many sign-in attempts. Wait a minute and try again.")
-        q.append(now)
+        for key, lim in keys:
+            q = _attempts[key]
+            while q and now - q[0] > 60:
+                q.popleft()
+            if len(q) >= lim:
+                raise ApiError(429, "RATE_LIMITED", "Too many sign-in attempts. Wait a minute and try again.")
+        for key, _ in keys:
+            _attempts[key].append(now)
 
 
 def _anon(ip, ua, request_id, username=None) -> Actor:
@@ -38,7 +41,7 @@ def _anon(ip, ua, request_id, username=None) -> Actor:
 
 
 def login(db: Session, username: str, password: str, ip: str | None, ua: str | None, request_id: str | None):
-    check_rate(ip)
+    check_rate(ip, username)
     s = get_settings()
     now = datetime.now(timezone.utc)
     user = db.execute(select(User).where(func.lower(User.username) == username.strip().lower())).scalar_one_or_none()

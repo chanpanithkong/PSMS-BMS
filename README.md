@@ -1,76 +1,60 @@
-# PSMS-BMS
+# PSMS — Pawn Shop Management System
 
-Pawn shop management application based on the draft PSMS-SRS-001 v0.9.
+Full-stack pawn shop system built from **PSMS-SRS-001 v0.9** (draft, not approved): customers, pledged items,
+versioned loan products, an exact-decimal calculation engine (methods M1–M4 + M5 capitalisation), contracts,
+disbursement, repayments, renewals, redemption and controlled item release, custody and stock counts, maturity and
+overdue collections, controlled forfeiture and disposal, cashier sessions and reconciliation, approvals with
+segregation of duties, documents (PDF), reports (Excel/PDF), notifications and an append-only audit trail.
 
-## Start locally
+> **Business policy is not approved.** Interest methods, rates, fees, allocation order, grace and overdue rules,
+> forfeiture procedure and thresholds are configurable and ship **unconfigured**; dependent workflows are refused until a
+> business owner approves them. See [docs/OPEN_BUSINESS_DECISIONS.md](docs/OPEN_BUSINESS_DECISIONS.md). No legal
+> compliance is claimed.
 
-Install and start Docker Desktop. Copy .env.example to .env and enter a strong PostgreSQL password and an administrator password of at least 12 characters. For the database password, use URL-safe characters.
+| Layer | Technology |
+|---|---|
+| Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, shadcn/ui-style components on Radix, Lucide, React Hook Form + Zod, TanStack Table |
+| Backend | Python 3.12, FastAPI, Pydantic 2, SQLAlchemy 2, Alembic, WeasyPrint, openpyxl |
+| Database | PostgreSQL 16 (NUMERIC money, CHECK constraints, partial unique indexes, immutability triggers) |
+| Runtime | Docker Compose: `db`, `backend` (API), `worker` (jobs, daily evaluation), `frontend` |
 
-Run:
+## Quick start (Windows with Docker Desktop, or Linux)
 
-    docker compose up --build
+```powershell
+Copy-Item .env.example .env      # then fill in the secrets (see docs/INSTALLATION.md)
+docker compose up -d --build
+```
 
-Open http://localhost:3000 and sign in as admin with ADMIN_PASSWORD. The API documentation is available at http://localhost:8000/docs.
+Open http://127.0.0.1:3000 (or the `PSMS_HTTP_PORT` you set) and sign in as `sysadmin` with `INITIAL_ADMIN_PASSWORD`;
+you must change it at first sign-in. To try the full workflow on a **development** database with illustrative SRS
+example values:
 
-PostgreSQL data persists in the postgres_data volume. Alembic initializes the database when the backend starts.
+```powershell
+docker compose exec backend python -m app.seed_demo
+```
 
-## Initial workflow
+## Documentation
 
-1. Sign in as admin and create a manager, loan officer, cashier and custodian under Staff.
-2. Create a draft loan product using the business-approved currency, annual rate (fraction), maximum loan-to-value ratio (fraction), term in days and fixed fee. A different authorized manager must approve it.
-3. Register a customer and appraise a pawn item. Create a draft contract using the approved product.
-4. A different authorized manager approves the contract.
-5. The cashier opens a session, activates the contract, and disburses the loan. Bank/wallet postings require a reference.
-6. The custodian confirms physical intake.
-7. Review the payoff quote and record repayments. After full settlement, the custodian confirms the ticket and recipient to release the item.
-8. Close the cash session with the counted amount.
+| Document | Content |
+|---|---|
+| [docs/INSTALLATION.md](docs/INSTALLATION.md) | Installation, Docker, environment configuration, first-run configuration |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Modular monolith, layers, financial model, approvals |
+| [docs/DATABASE.md](docs/DATABASE.md) | Entities, constraints, immutability, migrations |
+| [docs/API.md](docs/API.md) | REST conventions, errors, idempotency, endpoint groups |
+| [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | Counter workflows by role |
+| [docs/SECURITY.md](docs/SECURITY.md) | Authentication, RBAC, data protection, hardening checklist |
+| [docs/BACKUP_RESTORE.md](docs/BACKUP_RESTORE.md) | Backup, restore, scheduling, drills |
+| [docs/TESTING.md](docs/TESTING.md) | Test suites and how to run them |
+| [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | Phases |
+| [docs/REQUIREMENTS_TRACEABILITY.md](docs/REQUIREMENTS_TRACEABILITY.md) | Status of all 160 functional requirements |
+| [docs/OPEN_BUSINESS_DECISIONS.md](docs/OPEN_BUSINESS_DECISIONS.md) | Unresolved policies and how the software treats them |
+| [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) | What is done, verified and outstanding |
 
-The ticket identifier uses PS- followed by the six-digit contract ID.
+## Repository layout
 
-## Current scope
-
-This is a development foundation, with branch-scoped records, role checks, password hashing, database-backed sessions, cash movements, charge and payment allocation ledgers, item intake/release, dashboard and audit events.
-
-The SRS is a draft with outstanding policy decisions. The current calculator implements simple annual interest on outstanding principal using actual days/365, rounding half-up to two decimals, with a fixed initial fee and allocation in fee/overdue/interest/principal order. Products must be explicitly created and approved. The calculation method and allocation order are fixed in this version and must be extended/approved before operational use.
-
-Remaining SRS work includes configurable calculation and renewal policies, grace/overdue charges, multi-item contracts, forfeiture/disposal approvals, sensitive identification details and document storage, payment reversals, refunds, cash variance approvals, financial exports, account and permission administration, MFA/throttling, notices, background processing and comprehensive acceptance/integration testing.
-
-The Docker configuration binds services to localhost for development. Production requires TLS, secure cookies, protected secrets, backups, monitoring and validated business policies.
-## Lifecycle extension
-
-Before creating contracts for a new product, create and separately approve its lifecycle policy.
-The policy controls grace days, renewal limits and whether forfeiture is available. Renewals settle
-outstanding charges and extend maturity by the configured term, starting from the later of the current
-maturity and business date. Record delivered notices with evidence before requesting forfeiture.
-Forfeiture and disposal requests require a separate approver. Disposal records proceeds and the
-surplus/deficit snapshot, but does not settle the customer's surplus claim or post disposal cash.
-Financial reports provide currency-separated totals and downloadable Excel/PDF summaries.
-
-Pending: complete policy/versioning rules, overdue charge calculations, reversals/refunds, disposal
-cash and surplus settlement, comprehensive security and acceptance testing. The Docker engine
-is running but the execution account was denied access to its named pipe, preventing integration testing.
-
-## Corrections and private files
-
-Under Payments, request a reversal with a reason. Another authorized manager or owner reviews it in Approvals. If a liability remains after reversal, a cashier can request a refund. Following approval, use Pay refund to record a payout. Financial reports show net payments and paid refunds by currency.
-
-Use Files on a customer or item row to upload or download private documents and photos. Run migrations through the Compose backend startup. Keep backups of both the PostgreSQL database and the private_files volume. The worker maintains daily maturity snapshots.
-
-## Counter printing
-
-Use Documents to open and print an issued PDF. The archive starts with transactions posted after migration 0006. A PDF rendering failure rolls back the associated posting. Docker installs native Pango libraries and Noto fonts for WeasyPrint. The English development template requires business-owner review.
-
-Use Work queue to find transactions awaiting your role. Open record navigates to the exact contract, approval, product or item.
-
-## Development sample data
-
-With the backend running on localhost:8000, run:
-
-    python scripts/seed_demo.py
-
-This creates eight fictional customers and pledged items, eight contracts across draft, approved,
-active and redeemed states, four repayments, and their issued documents. The two practice loan
-products use zero interest and zero fees. All sample customer, item and product names are marked
-DEMO. The script creates a separate demo manager and saves its randomly generated password in
-the Git-ignored .user_credentials.demo file. Re-running the script against the same records skips
-existing fixture cases. Run only against a development database.
+```
+backend/   app/{core,calc,models,services,api/v1,documents,reports}, migrations/, tests/
+frontend/  app/(auth), app/(app)/<module>, components/, lib/, e2e/
+scripts/   backup.ps1, backup.sh, restore.sh
+docs/      design, operations and traceability documents
+```

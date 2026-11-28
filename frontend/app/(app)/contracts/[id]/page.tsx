@@ -18,7 +18,8 @@ interface Detail {
   items: { id: string; item_number: string; description: string; status: string; assessed_value_at_pledge: string; currency: string; location: { code: string } | null }[];
   terms: { id: string; version_no: number; reason: string; effective_from: string; principal_at_start: string; start_date: string; maturity_date: string; grace_end_date: string; interest_method: string; rate: string; rate_unit: string; product_code: string; product_version: number; is_current: boolean; params: Record<string, unknown> }[];
   disbursement: { method: string | null; reference: string | null; net_disbursed: string | null };
-  preview?: { net_disbursement: string; maturity_date: string; payoff_at_maturity: string; blocking: { rule_id: string; message: string }[]; error?: string };
+  preview?: { net_disbursement: string; maturity_date: string; payoff_at_maturity: string; blocking: { rule_id: string; message: string }[];
+    activation_requirements?: { rule_id: string; message: string }[]; error?: string };
 }
 interface Ledger { charges: { id: string; component: string; amount: string; business_date: string; period_from: string | null; period_to: string | null; fee_code: string | null; source_type: string; status: string; terms_version: number }[];
   payments: { id: string; receipt_number: string; payment_type: string; amount: string; method: string; business_date: string; status: string; allocations: { component: string; amount: string; status: string }[] }[]; balances: Record<string, string> }
@@ -65,6 +66,7 @@ export default function ContractDetail({ params }: { params: Promise<{ id: strin
       {c.product.is_illustrative && <Alert tone="warning" className="mb-4">Illustrative product — terms are not approved for operational use.</Alert>}
       {c.status === "PENDING_APPROVAL" && <Alert tone="warning" className="mb-4" title="Awaiting loan approval">
         <RuleList items={c.approval_reasons} />{c.approval_request_id && <Link className="mt-2 inline-block text-primary underline" href={`/approvals/${c.approval_request_id}`}>Open approval request</Link>}</Alert>}
+      {c.preview?.activation_requirements?.length ? <Alert tone="warning" className="mb-4" title="Required before disbursement"><RuleList items={c.preview.activation_requirements.map((b) => ({ ...b, ok: false }))} /></Alert> : null}
       {c.preview?.blocking?.length ? <Alert tone="danger" className="mb-4" title="Blocking rules"><RuleList items={c.preview.blocking.map((b) => ({ ...b, ok: false }))} /></Alert> : null}
       <div className="grid gap-4 xl:grid-cols-3">
         <Section title="Summary" className="xl:col-span-2">

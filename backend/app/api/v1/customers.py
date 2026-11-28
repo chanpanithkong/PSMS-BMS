@@ -89,7 +89,7 @@ class AddIdentIn(IdentIn):
 
 @router.get("")
 def search(q: str | None = Query(None, max_length=100), status: str | None = None, id_number: str | None = None,
-           params: PageParams = Depends(), actor: Actor = Depends(require("customer.view")), db: Session = Depends(get_db)):
+           params: PageParams = Depends(), actor: Actor = Depends(require("customer.view")), db: Session = Depends(get_db, scope="function")):
     stmt = svc.search(db, actor, q, status, id_number)
     return paginate(db, stmt, params, lambda c: svc.serialize(db, actor, c),
                     {"customer_number": Customer.customer_number, "full_name_en": Customer.full_name_en,
@@ -97,7 +97,7 @@ def search(q: str | None = Query(None, max_length=100), status: str | None = Non
 
 
 @router.post("", status_code=201)
-def register(body: CustomerIn, actor: Actor = Depends(require("customer.create")), db: Session = Depends(get_db)):
+def register(body: CustomerIn, actor: Actor = Depends(require("customer.create")), db: Session = Depends(get_db, scope="function")):
     data = body.model_dump(exclude={"contacts", "identifications", "duplicate_override_reason",
                                     "confirm_possible_duplicate_reason"})
     c = svc.register(db, actor, data, [x.model_dump() for x in body.contacts],
@@ -107,13 +107,13 @@ def register(body: CustomerIn, actor: Actor = Depends(require("customer.create")
 
 
 @router.get("/{customer_id}")
-def profile(customer_id: uuid.UUID, actor: Actor = Depends(require("customer.view")), db: Session = Depends(get_db)):
+def profile(customer_id: uuid.UUID, actor: Actor = Depends(require("customer.view")), db: Session = Depends(get_db, scope="function")):
     return svc.serialize(db, actor, svc.get(db, actor, customer_id), detail=True)
 
 
 @router.patch("/{customer_id}")
 def update(customer_id: uuid.UUID, body: CustomerPatch, actor: Actor = Depends(require("customer.edit")),
-           db: Session = Depends(get_db)):
+           db: Session = Depends(get_db, scope="function")):
     changes = body.model_dump(exclude={"row_version", "contacts"}, exclude_unset=True)
     c = svc.update(db, actor, customer_id, changes, body.row_version,
                    [x.model_dump() for x in body.contacts] if body.contacts is not None else None)
@@ -122,13 +122,13 @@ def update(customer_id: uuid.UUID, body: CustomerPatch, actor: Actor = Depends(r
 
 @router.post("/{customer_id}/status")
 def set_status(customer_id: uuid.UUID, body: StatusIn, actor: Actor = Depends(require("customer.status.manage")),
-               db: Session = Depends(get_db)):
+               db: Session = Depends(get_db, scope="function")):
     return svc.serialize(db, actor, svc.set_status(db, actor, customer_id, body.status, body.reason), detail=True)
 
 
 @router.post("/{customer_id}/identifications", status_code=201)
 def add_ident(customer_id: uuid.UUID, body: AddIdentIn, actor: Actor = Depends(require("customer.edit")),
-              db: Session = Depends(get_db)):
+              db: Session = Depends(get_db, scope="function")):
     data = body.model_dump(exclude={"duplicate_override_reason"})
     if data.get("verified") and not actor.can("customer.id.view"):
         raise ApiError(403, "PERMISSION_DENIED", "Verifying identification requires customer.id.view")
@@ -138,21 +138,21 @@ def add_ident(customer_id: uuid.UUID, body: AddIdentIn, actor: Actor = Depends(r
 
 @router.post("/{customer_id}/identifications/{ident_id}/verify")
 def verify_ident(customer_id: uuid.UUID, ident_id: uuid.UUID, body: VerifyIn,
-                 actor: Actor = Depends(require("customer.id.view", "customer.edit")), db: Session = Depends(get_db)):
+                 actor: Actor = Depends(require("customer.id.view", "customer.edit")), db: Session = Depends(get_db, scope="function")):
     svc.verify_identification(db, actor, customer_id, ident_id, body.verification_method)
     return svc.serialize(db, actor, svc.get(db, actor, customer_id), detail=True)
 
 
 @router.post("/{customer_id}/identifications/{ident_id}/reveal")
 def reveal(customer_id: uuid.UUID, ident_id: uuid.UUID, body: RevealIn,
-           actor: Actor = Depends(require("customer.id.view")), db: Session = Depends(get_db)):
+           actor: Actor = Depends(require("customer.id.view")), db: Session = Depends(get_db, scope="function")):
     return {"id_number": svc.reveal_identification(db, actor, customer_id, ident_id, body.reason)}
 
 
 @router.post("/{customer_id}/documents", status_code=201)
 async def upload_document(customer_id: uuid.UUID, file: UploadFile = File(...), doc_type: str = Form(..., max_length=40),
                           is_sensitive: bool = Form(True), retention_category: str | None = Form(None),
-                          actor: Actor = Depends(require("customer.edit")), db: Session = Depends(get_db)):
+                          actor: Actor = Depends(require("customer.edit")), db: Session = Depends(get_db, scope="function")):
     c = svc.get(db, actor, customer_id)
     data = await file.read()
     f = files_svc.store_upload(db, actor, data, file.filename, ("application/pdf", "image/jpeg", "image/png"))
@@ -167,7 +167,7 @@ async def upload_document(customer_id: uuid.UUID, file: UploadFile = File(...), 
 
 @router.get("/{customer_id}/documents/{doc_id}/file")
 def download_document(customer_id: uuid.UUID, doc_id: uuid.UUID, actor: Actor = Depends(require("customer.view")),
-                      db: Session = Depends(get_db)):
+                      db: Session = Depends(get_db, scope="function")):
     c = svc.get(db, actor, customer_id)
     doc = db.get(CustomerDocument, doc_id)
     if doc is None or doc.customer_id != c.id:
@@ -184,7 +184,7 @@ def download_document(customer_id: uuid.UUID, doc_id: uuid.UUID, actor: Actor = 
 
 @router.get("/{customer_id}/history")
 def history(customer_id: uuid.UUID, actor: Actor = Depends(require("customer.view", "contract.view")),
-            db: Session = Depends(get_db)):
+            db: Session = Depends(get_db, scope="function")):
     from app.services import contracts as contracts_svc
     c = svc.get(db, actor, customer_id)
     return contracts_svc.customer_overview(db, actor, c)

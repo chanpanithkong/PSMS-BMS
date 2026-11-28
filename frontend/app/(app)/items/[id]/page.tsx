@@ -32,6 +32,7 @@ function Photo({ itemId, photoId }: { itemId: string; photoId: string }) {
     api.blob("GET", `/items/${itemId}/photos/${photoId}`).then((b) => { url = URL.createObjectURL(b); setSrc(url); }).catch(() => undefined);
     return () => { if (url) URL.revokeObjectURL(url); };
   }, [itemId, photoId]);
+  // eslint-disable-next-line @next/next/no-img-element -- authenticated blob URL, not optimisable by next/image
   return src ? <img src={src} alt="Item photograph" className="aspect-square w-full rounded-md border object-cover" /> : <div className="aspect-square animate-pulse rounded-md bg-muted" />;
 }
 

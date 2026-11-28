@@ -62,8 +62,8 @@ def _active_product(db: Session, product_id: uuid.UUID) -> LoanProduct:
 
 def eligibility(db: Session, actor: Actor, customer: Customer, items: list[PawnItem], product: LoanProduct,
                 principal: Decimal, on: date, contract_id: uuid.UUID | None = None) -> dict:
-    """Returns {"blocking": [...], "approval": [...], "ltv": Decimal, "collateral": Decimal}."""
-    blocking, approval = [], []
+    """Returns {"blocking": [...], "approval": [...], "activation": [...], "ltv": Decimal, "collateral": Decimal}."""
+    blocking, approval, activation = [], [], []
     if customer.status == "BLOCKED":
         blocking.append({"rule_id": "BR-CUS-003", "message": f"Customer is blocked: {customer.status_reason or ''}".strip()})
     elif customer.status in ("INACTIVE", "DECEASED"):
@@ -100,6 +100,8 @@ def eligibility(db: Session, actor: Actor, customer: Customer, items: list[PawnI
         if items_svc.open_incident(db, it.id):
             blocking.append({"rule_id": "BR-ITM-006", "message": f"Item {it.item_number} has an open incident"})
         cat = db.get(ItemCategory, it.category_id)
+        if items_svc.photo_count(db, it.id, "INTAKE") < (cat.min_photos or 0):
+            activation.append({"rule_id": "BR-ITM-003", "message": f"Item {it.item_number} needs {cat.min_photos} intake photo(s) before activation"})
         if cat.max_ltv is not None:
             ltv_limits.append(Decimal(cat.max_ltv))
         collateral += it.assessed_value
@@ -130,7 +132,8 @@ def eligibility(db: Session, actor: Actor, customer: Customer, items: list[PawnI
         approval.append({"rule_id": "BR-ELG-003", "message": "No loan approval threshold configured: every loan requires approval"})
     elif principal > threshold:
         approval.append({"rule_id": "BR-ELG-003", "message": f"Principal above approval threshold {threshold}"})
-    return {"blocking": blocking, "approval": approval, "ltv": ltv, "max_ltv": max_ltv, "collateral": collateral}
+    return {"blocking": blocking, "approval": approval, "activation": activation, "ltv": ltv, "max_ltv": max_ltv,
+            "collateral": collateral}
 
 
 def _preview_dict(t: E.Terms, pv: E.Preview, product: LoanProduct, elig: dict) -> dict:
@@ -145,6 +148,7 @@ def _preview_dict(t: E.Terms, pv: E.Preview, product: LoanProduct, elig: dict) -
         "ltv": str(elig["ltv"].quantize(Decimal("0.0001"))) if elig["ltv"] is not None else None,
         "max_ltv": str(elig["max_ltv"]), "collateral_value": str(elig["collateral"]),
         "explanation": pv.explanation, "blocking": elig["blocking"], "approval_required": elig["approval"],
+        "activation_requirements": elig["activation"],
         "product": {"id": str(product.id), "code": product.code, "version": product.version, "name": product.name,
                     "interest_method": product.interest_method, "rate": str(product.rate), "rate_unit": product.rate_unit,
                     "is_illustrative": product.is_illustrative, "legal_review_reference": product.legal_review_reference},
@@ -294,11 +298,7 @@ def activate(db: Session, actor: Actor, contract_id: uuid.UUID, method: str, ses
     items = [db.execute(select(PawnItem).where(PawnItem.id == it.id).with_for_update()).scalar_one() for _, it in pairs]
     start = actor.business_date
     elig = eligibility(db, actor, customer, items, product, c.requested_principal, start, c.id)
-    blocking = list(elig["blocking"])
-    for it in items:
-        cat = db.get(ItemCategory, it.category_id)
-        if items_svc.photo_count(db, it.id, "INTAKE") < (cat.min_photos or 0):
-            blocking.append({"rule_id": "BR-ITM-003", "message": f"Item {it.item_number} needs {cat.min_photos} intake photo(s)"})
+    blocking = list(elig["blocking"]) + list(elig["activation"])
     if blocking:
         raise rule(blocking[0]["rule_id"], "; ".join(b["message"] for b in blocking), blocking=blocking)
     if product.status != "ACTIVE":

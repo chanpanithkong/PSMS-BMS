@@ -2,7 +2,7 @@
 /** Reusable building blocks (SRS §10.4): page header, data table, status badges, money, calculation breakdown,
  * confirmation dialog, form field, filter bar, empty/error states, definition list. */
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { cloneElement, isValidElement, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { type ColumnDef, flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import { ChevronLeft, ChevronRight, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -55,12 +55,20 @@ export function DL({ items, cols = 2 }: { items: [string, React.ReactNode][]; co
 }
 
 export function Field({ label: l, error, hint, required, children, htmlFor }: { label: string; error?: string; hint?: string; required?: boolean; children: React.ReactNode; htmlFor?: string }) {
+  // Associate the label with its control (NFR-ACC-002): reuse the child's id or assign a generated one.
+  const auto = useId();
+  let id = htmlFor;
+  let control = children;
+  if (isValidElement<{ id?: string; "aria-describedby"?: string }>(children)) {
+    id = children.props.id ?? htmlFor ?? auto;
+    control = cloneElement(children, { id, "aria-describedby": error || hint ? `${id}-help` : undefined });
+  }
   return (
     <div className="grid gap-1.5">
-      <Label htmlFor={htmlFor}>{l}{required && <span className="text-destructive" aria-hidden> *</span>}</Label>
-      {children}
-      {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
-      {error && <p className="text-xs text-destructive" role="alert">{error}</p>}
+      {l && <Label htmlFor={id}>{l}{required && <span className="text-destructive" aria-hidden> *</span>}</Label>}
+      {control}
+      {hint && !error && <p id={`${id}-help`} className="text-xs text-muted-foreground">{hint}</p>}
+      {error && <p id={`${id}-help`} className="text-xs text-destructive" role="alert">{error}</p>}
     </div>
   );
 }

@@ -104,7 +104,7 @@ def _actor_from_request(request: Request, db: Session) -> Actor:
     return actor
 
 
-def authenticated(request: Request, db: Session = Depends(get_db)) -> Actor:
+def authenticated(request: Request, db: Session = Depends(get_db, scope="function")) -> Actor:
     return _actor_from_request(request, db)
 
 
@@ -113,7 +113,7 @@ authenticated._psms_auth = "authenticated"  # type: ignore[attr-defined]
 
 def require(*perms: str, any_of: bool = False):
     """Dependency factory: requires all listed permissions (or any of them with any_of=True)."""
-    def dep(request: Request, db: Session = Depends(get_db)) -> Actor:
+    def dep(request: Request, db: Session = Depends(get_db, scope="function")) -> Actor:
         actor = _actor_from_request(request, db)
         ok = any(actor.can(p) for p in perms) if any_of else all(actor.can(p) for p in perms)
         if not ok:

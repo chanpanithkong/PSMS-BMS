@@ -114,3 +114,23 @@ def test_every_route_has_permission_mapping(app):
     missing = [f"{sorted(r.methods)} {r.path}" for r in app.routes
                if isinstance(r, APIRoute) and r.path.startswith("/api/v1") and not tagged(r.dependant)]
     assert missing == []
+
+
+def test_numbering_pattern_setting(users):
+    r = users["admin"].put("/settings/numbering.patterns", {"value": {"customer": "C{BR}-{SEQ:4}"}, "reason": "shorter numbers"})
+    assert r.status_code == 200
+    users["manager"].put("/settings/customer.accepted_id_types", {"value": ["NATIONAL_ID"], "reason": "setup"})
+    c = users["officer"].post("/customers", {"full_name_en": "Pattern Test", "contacts": [{"value": "012000111", "is_primary": True}]})
+    assert c.status_code == 201 and c.json()["customer_number"] == "C01-0001"
+
+
+def test_login_rate_limit_per_user(new_client, monkeypatch):
+    from app.core.config import get_settings
+    from app.services import auth
+    monkeypatch.setattr(get_settings(), "login_rate_per_minute", 3)
+    auth._attempts.clear()
+    c = new_client()
+    codes = [c.post("/auth/login", {"username": "someone", "password": "x"}).status_code for _ in range(4)]
+    assert codes[-1] == 429 and codes[0] == 401
+    assert c.post("/auth/login", {"username": "other", "password": "x"}).status_code == 401   # other users unaffected
+    auth._attempts.clear()

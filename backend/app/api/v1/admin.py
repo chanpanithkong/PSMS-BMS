@@ -36,7 +36,7 @@ def live():
 
 
 @router.get("/health/ready", tags=["Health"], dependencies=[Depends(public)])
-def ready(db: Session = Depends(get_db)):
+def ready(db: Session = Depends(get_db, scope="function")):
     try:
         db.execute(text("SELECT 1"))
         version = db.execute(text("SELECT version_num FROM alembic_version")).scalar()
@@ -89,7 +89,7 @@ def _user(db: Session, u: User) -> dict:
 
 @router.get("/users", tags=["Users"])
 def list_users(q: str | None = None, status: str | None = None, role: str | None = None, params: PageParams = Depends(),
-               actor: Actor = Depends(require("user.view")), db: Session = Depends(get_db)):
+               actor: Actor = Depends(require("user.view")), db: Session = Depends(get_db, scope="function")):
     stmt = select(User).where(User.branch_id.in_(actor.branch_ids))
     if q:
         stmt = stmt.where(or_(User.username.ilike(f"%{q}%"), User.display_name.ilike(f"%{q}%")))
@@ -102,14 +102,14 @@ def list_users(q: str | None = None, status: str | None = None, role: str | None
 
 
 @router.post("/users", status_code=201, tags=["Users"])
-def create_user(body: UserCreate, actor: Actor = Depends(require("user.manage")), db: Session = Depends(get_db)):
+def create_user(body: UserCreate, actor: Actor = Depends(require("user.manage")), db: Session = Depends(get_db, scope="function")):
     u = auth_svc.create_user(db, actor, body.username, body.display_name, body.email, body.roles,
                              body.temporary_password, body.reason)
     return _user(db, u)
 
 
 @router.get("/users/{user_id}", tags=["Users"])
-def get_user(user_id: uuid.UUID, actor: Actor = Depends(require("user.view")), db: Session = Depends(get_db)):
+def get_user(user_id: uuid.UUID, actor: Actor = Depends(require("user.view")), db: Session = Depends(get_db, scope="function")):
     u = db.get(User, user_id)
     if u is None or u.branch_id not in actor.branch_ids:
         raise not_found("User")
@@ -118,7 +118,7 @@ def get_user(user_id: uuid.UUID, actor: Actor = Depends(require("user.view")), d
 
 @router.patch("/users/{user_id}", tags=["Users"])
 def update_user(user_id: uuid.UUID, body: UserUpdate, actor: Actor = Depends(require("user.manage")),
-                db: Session = Depends(get_db)):
+                db: Session = Depends(get_db, scope="function")):
     u = auth_svc.update_user(db, actor, user_id, display_name=body.display_name, email=body.email, roles=body.roles,
                              reason=body.reason, row_version=body.row_version)
     return _user(db, u)
@@ -126,18 +126,18 @@ def update_user(user_id: uuid.UUID, body: UserUpdate, actor: Actor = Depends(req
 
 @router.post("/users/{user_id}/status", tags=["Users"])
 def user_status(user_id: uuid.UUID, body: StatusIn, actor: Actor = Depends(require("user.manage")),
-                db: Session = Depends(get_db)):
+                db: Session = Depends(get_db, scope="function")):
     return _user(db, auth_svc.set_status(db, actor, user_id, body.status, body.reason))
 
 
 @router.post("/users/{user_id}/unlock", tags=["Users"])
-def unlock(user_id: uuid.UUID, body: ReasonIn, actor: Actor = Depends(require("user.manage")), db: Session = Depends(get_db)):
+def unlock(user_id: uuid.UUID, body: ReasonIn, actor: Actor = Depends(require("user.manage")), db: Session = Depends(get_db, scope="function")):
     return _user(db, auth_svc.unlock(db, actor, user_id, body.reason))
 
 
 @router.post("/users/{user_id}/reset-password", tags=["Users"])
 def reset_password(user_id: uuid.UUID, body: ResetIn, actor: Actor = Depends(require("user.manage")),
-                   db: Session = Depends(get_db)):
+                   db: Session = Depends(get_db, scope="function")):
     return _user(db, auth_svc.admin_reset_password(db, actor, user_id, body.temporary_password, body.reason))
 
 
@@ -163,7 +163,7 @@ class RolePermsIn(Strict):
 
 
 @router.get("/roles", tags=["Roles"])
-def list_roles(actor: Actor = Depends(require("user.view")), db: Session = Depends(get_db)):
+def list_roles(actor: Actor = Depends(require("user.view")), db: Session = Depends(get_db, scope="function")):
     roles = db.execute(select(Role).order_by(Role.is_system.desc(), Role.code)).scalars().all()
     grants = db.execute(select(RolePermission.role_id, Permission.code, RolePermission.max_amount)
                         .join(Permission, Permission.id == RolePermission.permission_id)).all()
@@ -177,20 +177,20 @@ def list_roles(actor: Actor = Depends(require("user.view")), db: Session = Depen
 
 
 @router.post("/roles", status_code=201, tags=["Roles"])
-def create_role(body: RoleCreate, actor: Actor = Depends(require("role.manage")), db: Session = Depends(get_db)):
+def create_role(body: RoleCreate, actor: Actor = Depends(require("role.manage")), db: Session = Depends(get_db, scope="function")):
     r = auth_svc.create_role(db, actor, body.code, body.name, body.description, body.copy_from, body.reason)
     return row(r, ["id", "code", "name", "description", "is_system", "is_active"])
 
 
 @router.put("/roles/{role_id}/permissions", tags=["Roles"])
 def set_role_permissions(role_id: uuid.UUID, body: RolePermsIn, actor: Actor = Depends(require("role.manage")),
-                         db: Session = Depends(get_db)):
+                         db: Session = Depends(get_db, scope="function")):
     r = auth_svc.set_role_permissions(db, actor, role_id, [g.model_dump() for g in body.permissions], body.reason)
     return {"id": str(r.id), "code": r.code}
 
 
 @router.get("/permissions", tags=["Roles"])
-def list_permissions(actor: Actor = Depends(require("user.view")), db: Session = Depends(get_db)):
+def list_permissions(actor: Actor = Depends(require("user.view")), db: Session = Depends(get_db, scope="function")):
     return [row(p, ["id", "code", "module", "description", "is_sensitive"])
             for p in db.execute(select(Permission).order_by(Permission.module, Permission.code)).scalars()]
 
@@ -219,7 +219,7 @@ def _approval(db: Session, r: ApprovalRequest, actor: Actor) -> dict:
 @router.get("/approval-requests", tags=["Approvals"])
 def list_approvals(status: str | None = None, request_type: str | None = None, mine: bool = False,
                    actionable: bool = False, entity_id: uuid.UUID | None = None, params: PageParams = Depends(),
-                   actor: Actor = Depends(authenticated), db: Session = Depends(get_db)):
+                   actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
     """Approvers see requests they may decide; every user sees their own requests (approval.view sees all)."""
     stmt = select(ApprovalRequest).where(ApprovalRequest.branch_id.in_(actor.branch_ids))
     decidable = [t for t, p in APPROVAL_PERMISSION.items() if actor.can(p)]
@@ -242,7 +242,7 @@ def list_approvals(status: str | None = None, request_type: str | None = None, m
 
 
 @router.get("/approval-requests/{request_id}", tags=["Approvals"])
-def get_approval(request_id: uuid.UUID, actor: Actor = Depends(authenticated), db: Session = Depends(get_db)):
+def get_approval(request_id: uuid.UUID, actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
     r = db.get(ApprovalRequest, request_id)
     if r is None or r.branch_id not in actor.branch_ids:
         raise not_found("Approval request")
@@ -258,14 +258,14 @@ class DecisionIn(Strict):
 
 
 @router.post("/approval-requests/{request_id}/decision", tags=["Approvals"])
-def decide(request_id: uuid.UUID, body: DecisionIn, actor: Actor = Depends(authenticated), db: Session = Depends(get_db)):
+def decide(request_id: uuid.UUID, body: DecisionIn, actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
     """Permission is checked per request type inside the service (FR-AUTH-012 AC1)."""
     r = approvals_svc.decide(db, actor, request_id, body.decision, body.note)
     return _approval(db, r, actor)
 
 
 @router.post("/approval-requests/{request_id}/cancel", tags=["Approvals"])
-def cancel(request_id: uuid.UUID, body: ReasonIn, actor: Actor = Depends(authenticated), db: Session = Depends(get_db)):
+def cancel(request_id: uuid.UUID, body: ReasonIn, actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
     return _approval(db, approvals_svc.cancel(db, actor, request_id, body.reason), actor)
 
 
@@ -279,20 +279,20 @@ class SettingIn(Strict):
 
 
 @router.get("/settings", tags=["Settings"])
-def list_settings(actor: Actor = Depends(require("settings.view")), db: Session = Depends(get_db)):
+def list_settings(actor: Actor = Depends(require("settings.view")), db: Session = Depends(get_db, scope="function")):
     return settings_svc.describe(db)
 
 
 @router.put("/settings/{key}", tags=["Settings"])
 def put_setting(key: str, body: SettingIn, actor: Actor = Depends(require("settings.manage", "policy.manage", any_of=True)),
-                db: Session = Depends(get_db)):
+                db: Session = Depends(get_db, scope="function")):
     r = settings_svc.propose(db, actor, key, body.value, body.reason, body.legal_review_reference)
     return {"key": key, "version": r.version, "status": r.status,
             "approval_request_id": str(r.approval_request_id) if r.approval_request_id else None}
 
 
 @router.get("/settings/public/runtime", tags=["Settings"])
-def runtime_settings(actor: Actor = Depends(authenticated), db: Session = Depends(get_db)):
+def runtime_settings(actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
     """Non-sensitive operational settings every signed-in user needs (payment methods, currencies, ID types)."""
     return {
         "payment_methods": settings_svc.get(db, "payment.methods") or ["CASH"],
@@ -349,7 +349,7 @@ AUDIT_FIELDS = ["id", "occurred_at", "business_date", "user_id", "username", "ro
 def audit_logs(date_from: date | None = None, date_to: date | None = None, user_id: uuid.UUID | None = None,
                action: str | None = None, entity_type: str | None = None, entity_id: str | None = None,
                contract_id: uuid.UUID | None = None, outcome: str | None = None, params: PageParams = Depends(),
-               actor: Actor = Depends(require("audit.view")), db: Session = Depends(get_db)):
+               actor: Actor = Depends(require("audit.view")), db: Session = Depends(get_db, scope="function")):
     stmt = _audit_query(actor, date_from, date_to, user_id, action, entity_type, entity_id, contract_id, outcome)
     return paginate(db, stmt, params, lambda a: row(a, AUDIT_FIELDS), None, AuditLog.id.desc())
 
@@ -357,7 +357,7 @@ def audit_logs(date_from: date | None = None, date_to: date | None = None, user_
 @router.get("/audit-logs/export", tags=["Audit"])
 def audit_export(date_from: date | None = None, date_to: date | None = None, user_id: uuid.UUID | None = None,
                  action: str | None = None, entity_type: str | None = None, contract_id: uuid.UUID | None = None,
-                 actor: Actor = Depends(require("audit.export")), db: Session = Depends(get_db)):
+                 actor: Actor = Depends(require("audit.export")), db: Session = Depends(get_db, scope="function")):
     stmt = _audit_query(actor, date_from, date_to, user_id, action, entity_type, None, contract_id, None).order_by(AuditLog.id)
     rows = db.execute(stmt.limit(50000)).scalars().all()
     buf = io.StringIO()
@@ -377,7 +377,7 @@ def audit_export(date_from: date | None = None, date_to: date | None = None, use
 
 @router.get("/notifications", tags=["Notifications"])
 def notifications(status: str = Query("active", pattern="^(active|unread|archived|all)$"), params: PageParams = Depends(),
-                  actor: Actor = Depends(authenticated), db: Session = Depends(get_db)):
+                  actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
     stmt = select(Notification).where(Notification.recipient_id == actor.user_id)
     if status == "unread":
         stmt = stmt.where(Notification.read_at.is_(None), Notification.archived_at.is_(None))
@@ -400,7 +400,7 @@ class NotifAction(Strict):
 
 
 @router.post("/notifications/mark", tags=["Notifications"])
-def mark(body: NotifAction, actor: Actor = Depends(authenticated), db: Session = Depends(get_db)):
+def mark(body: NotifAction, actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
     stmt = select(Notification).where(Notification.recipient_id == actor.user_id)
     if not body.all:
         stmt = stmt.where(Notification.id.in_(body.ids or []))

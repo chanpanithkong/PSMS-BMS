@@ -86,7 +86,7 @@ def _product(db: Session, p: LoanProduct) -> dict:
 
 @router.get("/loan-products", tags=["Loan Products"])
 def list_products(status: str | None = None, actor: Actor = Depends(require("policy.view", "contract.view", any_of=True)),
-                  db: Session = Depends(get_db)):
+                  db: Session = Depends(get_db, scope="function")):
     q = select(LoanProduct).order_by(LoanProduct.code, LoanProduct.version.desc())
     if status:
         q = q.where(LoanProduct.status.in_(status.split(",")))
@@ -97,12 +97,12 @@ def list_products(status: str | None = None, actor: Actor = Depends(require("pol
 
 @router.get("/loan-products/{product_id}", tags=["Loan Products"])
 def get_product(product_id: uuid.UUID, actor: Actor = Depends(require("policy.view", "contract.view", any_of=True)),
-                db: Session = Depends(get_db)):
+                db: Session = Depends(get_db, scope="function")):
     return _product(db, product_svc.get(db, product_id))
 
 
 @router.post("/loan-products", status_code=201, tags=["Loan Products"])
-def create_product(body: ProductIn, actor: Actor = Depends(require("policy.manage")), db: Session = Depends(get_db)):
+def create_product(body: ProductIn, actor: Actor = Depends(require("policy.manage")), db: Session = Depends(get_db, scope="function")):
     if not body.code:
         raise ApiError(422, "VALIDATION_ERROR", "Product code is required", errors=[{"field": "code", "message": "Required"}])
     data = body.model_dump(exclude={"fees"})
@@ -111,7 +111,7 @@ def create_product(body: ProductIn, actor: Actor = Depends(require("policy.manag
 
 @router.put("/loan-products/{product_id}", tags=["Loan Products"])
 def update_product(product_id: uuid.UUID, body: ProductIn, actor: Actor = Depends(require("policy.manage")),
-                   db: Session = Depends(get_db)):
+                   db: Session = Depends(get_db, scope="function")):
     data = body.model_dump(exclude={"fees", "code"})
     return _product(db, product_svc.update_draft(db, actor, product_id, data, [f.model_dump() for f in body.fees]))
 
@@ -122,18 +122,18 @@ class ReasonIn(Strict):
 
 @router.post("/loan-products/{product_id}/submit", tags=["Loan Products"])
 def submit_product(product_id: uuid.UUID, body: ReasonIn, actor: Actor = Depends(require("policy.manage")),
-                   db: Session = Depends(get_db)):
+                   db: Session = Depends(get_db, scope="function")):
     p, req = product_svc.submit(db, actor, product_id, body.reason)
     return {**_product(db, p), "approval_request_id": str(req.id)}
 
 
 @router.post("/loan-products/{product_id}/new-version", status_code=201, tags=["Loan Products"])
-def new_version(product_id: uuid.UUID, actor: Actor = Depends(require("policy.manage")), db: Session = Depends(get_db)):
+def new_version(product_id: uuid.UUID, actor: Actor = Depends(require("policy.manage")), db: Session = Depends(get_db, scope="function")):
     return _product(db, product_svc.new_version(db, actor, product_id))
 
 
 @router.post("/loan-products/{product_id}/retire", tags=["Loan Products"])
-def retire(product_id: uuid.UUID, body: ReasonIn, actor: Actor = Depends(require("policy.approve")), db: Session = Depends(get_db)):
+def retire(product_id: uuid.UUID, body: ReasonIn, actor: Actor = Depends(require("policy.approve")), db: Session = Depends(get_db, scope="function")):
     return _product(db, product_svc.retire(db, actor, product_id, body.reason))
 
 
@@ -149,12 +149,12 @@ class PreviewIn(Strict):
 
 
 @router.post("/calculations/preview", tags=["Loan Calculations"])
-def calc_preview(body: PreviewIn, actor: Actor = Depends(require("contract.create")), db: Session = Depends(get_db)):
+def calc_preview(body: PreviewIn, actor: Actor = Depends(require("contract.create")), db: Session = Depends(get_db, scope="function")):
     return svc.preview(db, actor, body.customer_id, body.item_ids, body.loan_product_id, body.principal, body.start_date)
 
 
 @router.post("/contracts", status_code=201, tags=["Contracts"])
-def create_contract(body: PreviewIn, actor: Actor = Depends(require("contract.create")), db: Session = Depends(get_db)):
+def create_contract(body: PreviewIn, actor: Actor = Depends(require("contract.create")), db: Session = Depends(get_db, scope="function")):
     c, pv = svc.create_draft(db, actor, body.customer_id, body.item_ids, body.loan_product_id, body.principal, body.start_date)
     return {**svc.serialize(db, actor, c), "preview": pv}
 
@@ -163,7 +163,7 @@ def create_contract(body: PreviewIn, actor: Actor = Depends(require("contract.cr
 def list_contracts(status: str | None = None, condition: str | None = Query(None, pattern="^(CURRENT|MATURED|IN_GRACE|OVERDUE)$"),
                    q: str | None = Query(None, max_length=100), customer_id: uuid.UUID | None = None,
                    maturity_from: date | None = None, maturity_to: date | None = None, params: PageParams = Depends(),
-                   actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db)):
+                   actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db, scope="function")):
     stmt = svc.list_query(actor, status, condition, q, customer_id, maturity_from, maturity_to)
     return paginate(db, stmt, params, lambda c: svc.serialize(db, actor, c),
                     {"created_at": PawnContract.created_at, "maturity_date": PawnContract.maturity_date,
@@ -173,7 +173,7 @@ def list_contracts(status: str | None = None, condition: str | None = Query(None
 
 @router.get("/contracts/lookup", tags=["Contracts"])
 def lookup(code: str = Query(min_length=2, max_length=60), actor: Actor = Depends(require("contract.view")),
-           db: Session = Depends(get_db)):
+           db: Session = Depends(get_db, scope="function")):
     c = svc.find(db, actor, code)
     if c is None:
         raise not_found("Contract")
@@ -181,7 +181,7 @@ def lookup(code: str = Query(min_length=2, max_length=60), actor: Actor = Depend
 
 
 @router.get("/contracts/{contract_id}", tags=["Contracts"])
-def contract_detail(contract_id: uuid.UUID, actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db)):
+def contract_detail(contract_id: uuid.UUID, actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db, scope="function")):
     return svc.detail(db, actor, contract_id)
 
 
@@ -191,7 +191,7 @@ class SubmitIn(Strict):
 
 @router.post("/contracts/{contract_id}/submit", tags=["Contracts"])
 def submit_contract(contract_id: uuid.UUID, body: SubmitIn, actor: Actor = Depends(require("contract.create")),
-                    db: Session = Depends(get_db)):
+                    db: Session = Depends(get_db, scope="function")):
     return svc.serialize(db, actor, svc.submit(db, actor, contract_id, body.reason))
 
 
@@ -203,7 +203,7 @@ class ActivateIn(Strict):
 
 @router.post("/contracts/{contract_id}/activate", status_code=201, tags=["Disbursement"])
 def activate(contract_id: uuid.UUID, body: ActivateIn, request: Request, key: str = Depends(idempotency_key),
-             actor: Actor = Depends(require("loan.disburse")), db: Session = Depends(get_db)):
+             actor: Actor = Depends(require("loan.disburse")), db: Session = Depends(get_db, scope="function")):
     replay = idem.begin(db, actor, key, request.url.path, body.model_dump())
     if replay:
         return replay
@@ -213,23 +213,23 @@ def activate(contract_id: uuid.UUID, body: ActivateIn, request: Request, key: st
 
 @router.post("/contracts/{contract_id}/cancel", tags=["Contracts"])
 def cancel_contract(contract_id: uuid.UUID, body: ReasonIn, actor: Actor = Depends(require("contract.cancel")),
-                    db: Session = Depends(get_db)):
+                    db: Session = Depends(get_db, scope="function")):
     return svc.serialize(db, actor, svc.cancel(db, actor, contract_id, body.reason))
 
 
 @router.get("/contracts/{contract_id}/quote", tags=["Loan Calculations"])
 def contract_quote(contract_id: uuid.UUID, as_of: date | None = None, method: str | None = None,
-                   actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db)):
+                   actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db, scope="function")):
     return svc.quote(db, actor, contract_id, as_of, cash_method=(method == "CASH"))
 
 
 @router.get("/contracts/{contract_id}/ledger", tags=["Contracts"])
-def contract_ledger(contract_id: uuid.UUID, actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db)):
+def contract_ledger(contract_id: uuid.UUID, actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db, scope="function")):
     return svc.ledger_view(db, actor, contract_id)
 
 
 @router.get("/contracts/{contract_id}/timeline", tags=["Contracts"])
-def contract_timeline(contract_id: uuid.UUID, actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db)):
+def contract_timeline(contract_id: uuid.UUID, actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db, scope="function")):
     return svc.timeline(db, actor, contract_id)
 
 
@@ -241,7 +241,7 @@ class WaiverIn(Strict):
 
 @router.post("/contracts/{contract_id}/fee-waivers", status_code=201, tags=["Repayments"])
 def fee_waiver(contract_id: uuid.UUID, body: WaiverIn, actor: Actor = Depends(require("fee.waive.request")),
-               db: Session = Depends(get_db)):
+               db: Session = Depends(get_db, scope="function")):
     req = pay_svc.request_waiver(db, actor, contract_id, body.fee_code, body.amount, body.reason)
     return {"approval_request_id": str(req.id), "status": req.status}
 
@@ -271,13 +271,13 @@ def _post(db, actor, request, key, contract_id, body: PaymentIn, payment_type: s
 
 @router.post("/contracts/{contract_id}/payments", status_code=201, tags=["Repayments"])
 def post_payment(contract_id: uuid.UUID, body: PaymentIn, request: Request, key: str = Depends(idempotency_key),
-                 actor: Actor = Depends(require("payment.record")), db: Session = Depends(get_db)):
+                 actor: Actor = Depends(require("payment.record")), db: Session = Depends(get_db, scope="function")):
     return _post(db, actor, request, key, contract_id, body, "REPAYMENT")
 
 
 @router.post("/contracts/{contract_id}/redeem", status_code=201, tags=["Redemption"])
 def redeem(contract_id: uuid.UUID, body: PaymentIn, request: Request, key: str = Depends(idempotency_key),
-           actor: Actor = Depends(require("payment.record")), db: Session = Depends(get_db)):
+           actor: Actor = Depends(require("payment.record")), db: Session = Depends(get_db, scope="function")):
     return _post(db, actor, request, key, contract_id, body, "REDEMPTION")
 
 
@@ -285,7 +285,7 @@ def redeem(contract_id: uuid.UUID, body: PaymentIn, request: Request, key: str =
 def list_payments(contract_id: uuid.UUID | None = None, date_from: date | None = None, date_to: date | None = None,
                   method: str | None = None, status: str | None = None, cashier_id: uuid.UUID | None = None,
                   payment_type: str | None = None, q: str | None = None, params: PageParams = Depends(),
-                  actor: Actor = Depends(require("payment.view")), db: Session = Depends(get_db)):
+                  actor: Actor = Depends(require("payment.view")), db: Session = Depends(get_db, scope="function")):
     stmt = pay_svc.list_query(actor, contract_id, date_from, date_to, method, status, cashier_id, payment_type, q)
     return paginate(db, stmt, params, lambda p: pay_svc.serialize(db, p),
                     {"business_date": Payment.business_date, "amount": Payment.amount, "received_at": Payment.received_at},
@@ -293,7 +293,7 @@ def list_payments(contract_id: uuid.UUID | None = None, date_from: date | None =
 
 
 @router.get("/payments/{payment_id}", tags=["Repayments"])
-def get_payment(payment_id: uuid.UUID, actor: Actor = Depends(require("payment.view")), db: Session = Depends(get_db)):
+def get_payment(payment_id: uuid.UUID, actor: Actor = Depends(require("payment.view")), db: Session = Depends(get_db, scope="function")):
     p = db.get(Payment, payment_id)
     if p is None or p.branch_id not in actor.branch_ids:
         raise not_found("Payment")
@@ -307,7 +307,7 @@ class ReversalIn(Strict):
 
 @router.post("/payments/{payment_id}/reversal-requests", status_code=201, tags=["Payment Reversals"])
 def request_reversal(payment_id: uuid.UUID, body: ReversalIn, request: Request, key: str = Depends(idempotency_key),
-                     actor: Actor = Depends(require("payment.reverse.request")), db: Session = Depends(get_db)):
+                     actor: Actor = Depends(require("payment.reverse.request")), db: Session = Depends(get_db, scope="function")):
     replay = idem.begin(db, actor, key, request.url.path, body.model_dump())
     if replay:
         return replay
@@ -331,7 +331,7 @@ def _refund(db, r: Refund) -> dict:
 
 @router.get("/refunds", tags=["Payment Reversals"])
 def list_refunds(status: str | None = None, contract_id: uuid.UUID | None = None, params: PageParams = Depends(),
-                 actor: Actor = Depends(require("payment.view")), db: Session = Depends(get_db)):
+                 actor: Actor = Depends(require("payment.view")), db: Session = Depends(get_db, scope="function")):
     stmt = select(Refund).where(Refund.branch_id.in_(actor.branch_ids))
     if status:
         stmt = stmt.where(Refund.status.in_(status.split(",")))
@@ -342,7 +342,7 @@ def list_refunds(status: str | None = None, contract_id: uuid.UUID | None = None
 
 @router.post("/refunds", status_code=201, tags=["Payment Reversals"])
 def request_refund(body: RefundIn, request: Request, key: str = Depends(idempotency_key),
-                   actor: Actor = Depends(require("refund.request")), db: Session = Depends(get_db)):
+                   actor: Actor = Depends(require("refund.request")), db: Session = Depends(get_db, scope="function")):
     replay = idem.begin(db, actor, key, request.url.path, body.model_dump())
     if replay:
         return replay
@@ -358,7 +358,7 @@ class RefundCompleteIn(Strict):
 
 @router.post("/refunds/{refund_id}/complete", tags=["Payment Reversals"])
 def complete_refund(refund_id: uuid.UUID, body: RefundCompleteIn, request: Request, key: str = Depends(idempotency_key),
-                    actor: Actor = Depends(require("refund.complete")), db: Session = Depends(get_db)):
+                    actor: Actor = Depends(require("refund.complete")), db: Session = Depends(get_db, scope="function")):
     replay = idem.begin(db, actor, key, request.url.path, body.model_dump())
     if replay:
         return replay
@@ -372,7 +372,7 @@ def complete_refund(refund_id: uuid.UUID, body: RefundCompleteIn, request: Reque
 @router.get("/contracts/{contract_id}/renewal-quote", tags=["Renewals"])
 def renewal_quote(contract_id: uuid.UUID, as_of: date | None = None, principal_reduction: DecimalStr = ZERO,
                   capitalise: bool = False, method: str | None = None, actor: Actor = Depends(require("contract.view")),
-                  db: Session = Depends(get_db)):
+                  db: Session = Depends(get_db, scope="function")):
     return ren_svc.quote(db, actor, contract_id, as_of, principal_reduction, capitalise, method == "CASH")
 
 
@@ -387,7 +387,7 @@ class RenewalIn(Strict):
 
 @router.post("/contracts/{contract_id}/renewals", status_code=201, tags=["Renewals"])
 def post_renewal(contract_id: uuid.UUID, body: RenewalIn, request: Request, key: str = Depends(idempotency_key),
-                 actor: Actor = Depends(require("renewal.record")), db: Session = Depends(get_db)):
+                 actor: Actor = Depends(require("renewal.record")), db: Session = Depends(get_db, scope="function")):
     replay = idem.begin(db, actor, key, request.url.path, body.model_dump())
     if replay:
         return replay
@@ -397,14 +397,14 @@ def post_renewal(contract_id: uuid.UUID, body: RenewalIn, request: Request, key:
 
 
 @router.get("/contracts/{contract_id}/renewals", tags=["Renewals"])
-def renewal_history(contract_id: uuid.UUID, actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db)):
+def renewal_history(contract_id: uuid.UUID, actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db, scope="function")):
     return ren_svc.history(db, actor, contract_id)
 
 
 @router.post("/contracts/{contract_id}/renewal-exception-requests", status_code=201, tags=["Renewals"])
 def renewal_exception(contract_id: uuid.UUID, body: ReasonIn,
                       actor: Actor = Depends(require("renewal.record", "contract.create", "collections.record", any_of=True)),
-                      db: Session = Depends(get_db)):
+                      db: Session = Depends(get_db, scope="function")):
     req = ren_svc.request_exception(db, actor, contract_id, body.reason)
     return {"approval_request_id": str(req.id)}
 
@@ -413,7 +413,7 @@ def renewal_exception(contract_id: uuid.UUID, body: ReasonIn,
 
 
 @router.get("/contracts/{contract_id}/release-readiness", tags=["Redemption"])
-def release_readiness(contract_id: uuid.UUID, actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db)):
+def release_readiness(contract_id: uuid.UUID, actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db, scope="function")):
     return red_svc.readiness(db, actor, svc.get(db, actor, contract_id))
 
 
@@ -439,7 +439,7 @@ class ReleaseIn(Strict):
 
 @router.post("/contracts/{contract_id}/release", status_code=201, tags=["Redemption"])
 def release(contract_id: uuid.UUID, body: ReleaseIn, request: Request, key: str = Depends(idempotency_key),
-            actor: Actor = Depends(require("item.release")), db: Session = Depends(get_db)):
+            actor: Actor = Depends(require("item.release")), db: Session = Depends(get_db, scope="function")):
     replay = idem.begin(db, actor, key, request.url.path, body.model_dump())
     if replay:
         return replay
@@ -456,14 +456,14 @@ class ExceptionReleaseIn(Strict):
 
 @router.post("/contracts/{contract_id}/exception-release-requests", status_code=201, tags=["Redemption"])
 def exception_release(contract_id: uuid.UUID, body: ExceptionReleaseIn,
-                      actor: Actor = Depends(require("item.release.exception.request")), db: Session = Depends(get_db)):
+                      actor: Actor = Depends(require("item.release.exception.request")), db: Session = Depends(get_db, scope="function")):
     req = red_svc.request_exception(db, actor, contract_id, body.reason_category, body.incident_note, body.write_off)
     return {"approval_request_id": str(req.id)}
 
 
 @router.get("/releases", tags=["Redemption"])
 def releases(date_from: date | None = None, date_to: date | None = None, exception_only: bool = False,
-             params: PageParams = Depends(), actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db)):
+             params: PageParams = Depends(), actor: Actor = Depends(require("contract.view")), db: Session = Depends(get_db, scope="function")):
     stmt = select(ItemRelease).join(PawnContract).where(PawnContract.branch_id.in_(actor.branch_ids))
     if date_from:
         stmt = stmt.where(ItemRelease.business_date >= date_from)
@@ -482,6 +482,6 @@ def releases(date_from: date | None = None, date_to: date | None = None, excepti
 
 @router.post("/releases/{release_id}/reverse", status_code=201, tags=["Redemption"])
 def reverse_release(release_id: uuid.UUID, body: ReasonIn, actor: Actor = Depends(require("item.release.reverse")),
-                    db: Session = Depends(get_db)):
+                    db: Session = Depends(get_db, scope="function")):
     req = red_svc.request_reversal(db, actor, release_id, body.reason)
     return {"approval_request_id": str(req.id)}

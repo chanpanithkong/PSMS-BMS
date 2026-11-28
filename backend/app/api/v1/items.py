@@ -55,7 +55,7 @@ def _cat(c: ItemCategory) -> dict:
 
 
 @router.get("/item-categories")
-def categories(include_inactive: bool = False, actor: Actor = Depends(require("item.view")), db: Session = Depends(get_db)):
+def categories(include_inactive: bool = False, actor: Actor = Depends(require("item.view")), db: Session = Depends(get_db, scope="function")):
     q = select(ItemCategory).order_by(ItemCategory.name_en)
     if not include_inactive:
         q = q.where(ItemCategory.is_active.is_(True))
@@ -63,7 +63,7 @@ def categories(include_inactive: bool = False, actor: Actor = Depends(require("i
 
 
 @router.post("/item-categories", status_code=201)
-def create_category(body: CategoryIn, actor: Actor = Depends(require("item.category.manage")), db: Session = Depends(get_db)):
+def create_category(body: CategoryIn, actor: Actor = Depends(require("item.category.manage")), db: Session = Depends(get_db, scope="function")):
     data = body.model_dump()
     data["attribute_schema"] = [a for a in data["attribute_schema"]]
     return _cat(svc.save_category(db, actor, data))
@@ -71,7 +71,7 @@ def create_category(body: CategoryIn, actor: Actor = Depends(require("item.categ
 
 @router.put("/item-categories/{category_id}")
 def update_category(category_id: uuid.UUID, body: CategoryIn, actor: Actor = Depends(require("item.category.manage")),
-                    db: Session = Depends(get_db)):
+                    db: Session = Depends(get_db, scope="function")):
     return _cat(svc.save_category(db, actor, body.model_dump(), category_id))
 
 
@@ -93,13 +93,13 @@ def _loc(db: Session, l: StorageLocation) -> dict:
 
 
 @router.get("/storage-locations")
-def locations(actor: Actor = Depends(require("item.view")), db: Session = Depends(get_db)):
+def locations(actor: Actor = Depends(require("item.view")), db: Session = Depends(get_db, scope="function")):
     return [_loc(db, l) for l in db.execute(select(StorageLocation).where(StorageLocation.branch_id.in_(actor.branch_ids))
                                             .order_by(StorageLocation.code)).scalars()]
 
 
 @router.post("/storage-locations", status_code=201)
-def create_location(body: LocationIn, actor: Actor = Depends(require("custody.manage")), db: Session = Depends(get_db)):
+def create_location(body: LocationIn, actor: Actor = Depends(require("custody.manage")), db: Session = Depends(get_db, scope="function")):
     if db.execute(select(StorageLocation.id).where(StorageLocation.branch_id == actor.branch_id,
                                                    StorageLocation.code == body.code)).first():
         raise ApiError(409, "CONFLICT", "Location code already exists")
@@ -112,7 +112,7 @@ def create_location(body: LocationIn, actor: Actor = Depends(require("custody.ma
 
 @router.put("/storage-locations/{location_id}")
 def update_location(location_id: uuid.UUID, body: LocationIn, actor: Actor = Depends(require("custody.manage")),
-                    db: Session = Depends(get_db)):
+                    db: Session = Depends(get_db, scope="function")):
     l = db.get(StorageLocation, location_id)
     if l is None or l.branch_id not in actor.branch_ids:
         raise not_found("Location")
@@ -172,7 +172,7 @@ class ItemPatch(Strict):
 def list_items(q: str | None = Query(None, max_length=100), status: str | None = None,
                location_id: uuid.UUID | None = None, category_id: uuid.UUID | None = None,
                customer_id: uuid.UUID | None = None, awaiting_intake: bool = False, params: PageParams = Depends(),
-               actor: Actor = Depends(require("item.view")), db: Session = Depends(get_db)):
+               actor: Actor = Depends(require("item.view")), db: Session = Depends(get_db, scope="function")):
     stmt = svc.search(actor, q, status, location_id, category_id, customer_id)
     if awaiting_intake:
         stmt = stmt.where(PawnItem.status == "IN_CUSTODY", PawnItem.intake_confirmed_at.is_(None))
@@ -182,18 +182,18 @@ def list_items(q: str | None = Query(None, max_length=100), status: str | None =
 
 
 @router.post("/items", status_code=201)
-def register_item(body: ItemIn, actor: Actor = Depends(require("item.create")), db: Session = Depends(get_db)):
+def register_item(body: ItemIn, actor: Actor = Depends(require("item.create")), db: Session = Depends(get_db, scope="function")):
     return svc.serialize(db, actor, svc.register(db, actor, body.model_dump()), detail=True)
 
 
 @router.get("/items/{item_id}")
-def get_item(item_id: uuid.UUID, actor: Actor = Depends(require("item.view")), db: Session = Depends(get_db)):
+def get_item(item_id: uuid.UUID, actor: Actor = Depends(require("item.view")), db: Session = Depends(get_db, scope="function")):
     return svc.serialize(db, actor, svc.get(db, actor, item_id), detail=True)
 
 
 @router.patch("/items/{item_id}")
 def update_item(item_id: uuid.UUID, body: ItemPatch, actor: Actor = Depends(require("item.edit")),
-                db: Session = Depends(get_db)):
+                db: Session = Depends(get_db, scope="function")):
     changes = body.model_dump(exclude={"row_version"}, exclude_unset=True)
     return svc.serialize(db, actor, svc.update_draft(db, actor, item_id, changes, body.row_version), detail=True)
 
@@ -205,14 +205,14 @@ class ObservationIn(Strict):
 
 @router.post("/items/{item_id}/observations", status_code=201)
 def observation(item_id: uuid.UUID, body: ObservationIn,
-                actor: Actor = Depends(require("item.edit", "custody.manage", any_of=True)), db: Session = Depends(get_db)):
+                actor: Actor = Depends(require("item.edit", "custody.manage", any_of=True)), db: Session = Depends(get_db, scope="function")):
     svc.add_observation(db, actor, item_id, body.notes, body.condition_grade)
     return {"ok": True}
 
 
 @router.post("/items/{item_id}/photos", status_code=201)
 async def add_photo(item_id: uuid.UUID, file: UploadFile = File(...), stage: str = Form("INTAKE"),
-                    actor: Actor = Depends(require("item.edit", "custody.manage", any_of=True)), db: Session = Depends(get_db)):
+                    actor: Actor = Depends(require("item.edit", "custody.manage", any_of=True)), db: Session = Depends(get_db, scope="function")):
     if stage not in ("INTAKE", "CUSTODY", "RELEASE", "INCIDENT", "DISPOSAL"):
         raise ApiError(422, "VALIDATION_ERROR", "Invalid photo stage")
     svc.get(db, actor, item_id)
@@ -223,7 +223,7 @@ async def add_photo(item_id: uuid.UUID, file: UploadFile = File(...), stage: str
 
 
 @router.get("/items/{item_id}/photos/{photo_id}")
-def photo(item_id: uuid.UUID, photo_id: uuid.UUID, actor: Actor = Depends(require("item.view")), db: Session = Depends(get_db)):
+def photo(item_id: uuid.UUID, photo_id: uuid.UUID, actor: Actor = Depends(require("item.view")), db: Session = Depends(get_db, scope="function")):
     svc.get(db, actor, item_id)
     p = db.get(ItemPhoto, photo_id)
     if p is None or p.item_id != item_id:
@@ -233,12 +233,12 @@ def photo(item_id: uuid.UUID, photo_id: uuid.UUID, actor: Actor = Depends(requir
 
 
 @router.get("/items/{item_id}/history")
-def item_history(item_id: uuid.UUID, actor: Actor = Depends(require("item.view")), db: Session = Depends(get_db)):
+def item_history(item_id: uuid.UUID, actor: Actor = Depends(require("item.view")), db: Session = Depends(get_db, scope="function")):
     return svc.history(db, actor, item_id)
 
 
 @router.get("/items/{item_id}/label")
-def item_label(item_id: uuid.UUID, actor: Actor = Depends(require("item.view")), db: Session = Depends(get_db)):
+def item_label(item_id: uuid.UUID, actor: Actor = Depends(require("item.view")), db: Session = Depends(get_db, scope="function")):
     """FR-ITM-011: label encodes only the item number (no customer data)."""
     from app.documents.render import barcode_svg
     it = svc.get(db, actor, item_id)
@@ -252,7 +252,7 @@ class IntakeIn(Strict):
 
 
 @router.post("/items/{item_id}/intake")
-def intake(item_id: uuid.UUID, body: IntakeIn, actor: Actor = Depends(require("custody.manage")), db: Session = Depends(get_db)):
+def intake(item_id: uuid.UUID, body: IntakeIn, actor: Actor = Depends(require("custody.manage")), db: Session = Depends(get_db, scope="function")):
     item, warning = svc.confirm_intake(db, actor, item_id, body.location_id, body.seal_number, body.notes)
     return {**svc.serialize(db, actor, item), "warning": warning}
 
@@ -264,7 +264,7 @@ class MoveIn(Strict):
 
 
 @router.post("/items/{item_id}/movements", status_code=201)
-def move(item_id: uuid.UUID, body: MoveIn, actor: Actor = Depends(require("custody.manage")), db: Session = Depends(get_db)):
+def move(item_id: uuid.UUID, body: MoveIn, actor: Actor = Depends(require("custody.manage")), db: Session = Depends(get_db, scope="function")):
     m, warning = svc.move(db, actor, item_id, body.movement_type, body.to_location_id, body.reason)
     return {"movement_id": m.id, "warning": warning, "item": svc.serialize(db, actor, svc.get(db, actor, item_id))}
 
@@ -272,7 +272,7 @@ def move(item_id: uuid.UUID, body: MoveIn, actor: Actor = Depends(require("custo
 @router.get("/movements")
 def movements(item_id: uuid.UUID | None = None, date_from: date | None = None, date_to: date | None = None,
               movement_type: str | None = None, params: PageParams = Depends(),
-              actor: Actor = Depends(require("item.view")), db: Session = Depends(get_db)):
+              actor: Actor = Depends(require("item.view")), db: Session = Depends(get_db, scope="function")):
     from datetime import datetime, time, timedelta, timezone
     from app.models.auth import User
     from app.models.items import ItemMovement
@@ -318,13 +318,13 @@ def _inc(db, i: ItemIncident) -> dict:
 
 
 @router.post("/items/{item_id}/incidents", status_code=201)
-def report(item_id: uuid.UUID, body: IncidentIn, actor: Actor = Depends(require("custody.manage")), db: Session = Depends(get_db)):
+def report(item_id: uuid.UUID, body: IncidentIn, actor: Actor = Depends(require("custody.manage")), db: Session = Depends(get_db, scope="function")):
     return _inc(db, svc.report_incident(db, actor, item_id, body.type, body.description))
 
 
 @router.get("/incidents")
 def incidents(status: str | None = None, params: PageParams = Depends(), actor: Actor = Depends(require("item.view")),
-              db: Session = Depends(get_db)):
+              db: Session = Depends(get_db, scope="function")):
     stmt = select(ItemIncident).where(ItemIncident.branch_id.in_(actor.branch_ids))
     if status:
         stmt = stmt.where(ItemIncident.status == status)
@@ -333,7 +333,7 @@ def incidents(status: str | None = None, params: PageParams = Depends(), actor: 
 
 @router.post("/incidents/{incident_id}/resolve")
 def resolve(incident_id: uuid.UUID, body: ResolveIn, actor: Actor = Depends(require("incident.resolve")),
-            db: Session = Depends(get_db)):
+            db: Session = Depends(get_db, scope="function")):
     return _inc(db, svc.resolve_incident(db, actor, incident_id, body.resolution, body.notes))
 
 
@@ -372,18 +372,18 @@ def _count(db: Session, sc: StockCount, lines: bool = False) -> dict:
 
 
 @router.get("/stock-counts")
-def counts(params: PageParams = Depends(), actor: Actor = Depends(require("item.view")), db: Session = Depends(get_db)):
+def counts(params: PageParams = Depends(), actor: Actor = Depends(require("item.view")), db: Session = Depends(get_db, scope="function")):
     stmt = select(StockCount).where(StockCount.branch_id.in_(actor.branch_ids))
     return paginate(db, stmt, params, lambda s: _count(db, s), None, StockCount.created_at.desc())
 
 
 @router.post("/stock-counts", status_code=201)
-def open_count(body: CountIn, actor: Actor = Depends(require("custody.count")), db: Session = Depends(get_db)):
+def open_count(body: CountIn, actor: Actor = Depends(require("custody.count")), db: Session = Depends(get_db, scope="function")):
     return _count(db, svc.open_count(db, actor, body.scope, body.location_id), True)
 
 
 @router.get("/stock-counts/{count_id}")
-def get_count(count_id: uuid.UUID, actor: Actor = Depends(require("item.view")), db: Session = Depends(get_db)):
+def get_count(count_id: uuid.UUID, actor: Actor = Depends(require("item.view")), db: Session = Depends(get_db, scope="function")):
     sc = db.get(StockCount, count_id)
     if sc is None or sc.branch_id not in actor.branch_ids:
         raise not_found("Stock count")
@@ -391,17 +391,17 @@ def get_count(count_id: uuid.UUID, actor: Actor = Depends(require("item.view")),
 
 
 @router.post("/stock-counts/{count_id}/lines", status_code=201)
-def scan(count_id: uuid.UUID, body: ScanIn, actor: Actor = Depends(require("custody.count")), db: Session = Depends(get_db)):
+def scan(count_id: uuid.UUID, body: ScanIn, actor: Actor = Depends(require("custody.count")), db: Session = Depends(get_db, scope="function")):
     line = svc.record_scan(db, actor, count_id, body.code, body.found_location_id)
     return {"result": line.result, "count": _count(db, db.get(StockCount, count_id), True)}
 
 
 @router.post("/stock-counts/{count_id}/submit")
-def submit(count_id: uuid.UUID, actor: Actor = Depends(require("custody.count")), db: Session = Depends(get_db)):
+def submit(count_id: uuid.UUID, actor: Actor = Depends(require("custody.count")), db: Session = Depends(get_db, scope="function")):
     return _count(db, svc.submit_count(db, actor, count_id), True)
 
 
 @router.post("/stock-counts/{count_id}/close")
 def close(count_id: uuid.UUID, body: CloseCountIn, actor: Actor = Depends(require("custody.count.approve")),
-          db: Session = Depends(get_db)):
+          db: Session = Depends(get_db, scope="function")):
     return _count(db, svc.close_count(db, actor, count_id, body.notes), True)

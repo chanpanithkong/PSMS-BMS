@@ -5,3 +5,9 @@
 **/.next/
 .user_credentials
 .user_credentials.*
+backups/
+backend/var/
+backend/tests/.files/
+.pytest_cache/
+frontend/test-results/
+frontend/playwright-report/

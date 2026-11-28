@@ -42,7 +42,10 @@ def _render(pattern: str, branch_code: str, today: date, seq: int) -> str:
 
 
 def next_number(db: Session, branch_id: uuid.UUID, key: str, today: date, patterns: dict | None = None) -> str:
-    pattern = (patterns or {}).get(key) or DEFAULT_PATTERNS[key]
+    if patterns is None:   # FR-CFG-006: technical setting numbering.patterns overrides the defaults
+        from app.services import settings as settings_svc
+        patterns = settings_svc.get(db, "numbering.patterns", {}) or {}
+    pattern = patterns.get(key) or DEFAULT_PATTERNS[key]
     period = str(today.year) if "{YYYY}" in pattern else "ALL"
     db.execute(insert(NumberingSequence).values(id=uuid.uuid4(), branch_id=branch_id, sequence_key=key,
                                                 period_key=period, next_value=1)

@@ -48,7 +48,7 @@ def _set_cookies(response: Response, token: str, csrf: str):
 
 
 @router.post("/login", dependencies=[Depends(public)])
-def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
+def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db, scope="function")):
     user, token, csrf = svc.login(db, body.username, body.password, client_ip(request),
                                   request.headers.get("user-agent"), getattr(request.state, "request_id", None))
     _set_cookies(response, token, csrf)
@@ -56,7 +56,7 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
 
 
 @router.post("/logout", status_code=204)
-def logout(request: Request, response: Response, actor: Actor = Depends(authenticated), db: Session = Depends(get_db)):
+def logout(request: Request, response: Response, actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
     svc.logout(db, actor, request.state.session_id)
     response.delete_cookie(SESSION_COOKIE, path="/")
     response.delete_cookie(CSRF_COOKIE, path="/")
@@ -65,19 +65,19 @@ def logout(request: Request, response: Response, actor: Actor = Depends(authenti
 
 
 @router.get("/me")
-def me(actor: Actor = Depends(authenticated), db: Session = Depends(get_db)):
+def me(actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
     return _me(db, db.get(User, actor.user_id))
 
 
 @router.post("/password/change", status_code=204)
 def change_password(body: PasswordChangeIn, request: Request, actor: Actor = Depends(authenticated),
-                    db: Session = Depends(get_db)):
+                    db: Session = Depends(get_db, scope="function")):
     svc.change_password(db, actor, request.state.session_id, body.current_password, body.new_password)
     return Response(status_code=204)
 
 
 @router.get("/sessions")
-def my_sessions(actor: Actor = Depends(authenticated), db: Session = Depends(get_db)):
+def my_sessions(actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
     rows = db.execute(select(AuthSession).where(AuthSession.user_id == actor.user_id, AuthSession.revoked_at.is_(None))
                       .order_by(AuthSession.created_at.desc())).scalars()
     return [{"id": str(r.id), "created_at": r.created_at.isoformat(), "last_seen_at": r.last_seen_at.isoformat(),
