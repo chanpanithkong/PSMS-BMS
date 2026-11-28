@@ -2,7 +2,7 @@
 
 Status: **Implemented** = behaviour present in the backend service and API (and UI where applicable); where the evidence names a test, it is covered by an automated test — otherwise it is implemented but not separately tested; **Partial** = implemented with the stated gap; **Not implemented** = absent. Evidence names the module or test. Business policies remain configurable and unapproved — see OPEN_BUSINESS_DECISIONS.md.
 
-Summary: Implemented: 141, Partial: 14, Not implemented: 4, Won't (SRS): 1 (of 160 functional requirements).
+Summary: Implemented: 142, Partial: 13, Not implemented: 4, Won't (SRS): 1 (of 160 functional requirements).
 
 | ID | Title | Priority | Status | Evidence / gap |
 |---|---|---|---|---|
@@ -157,7 +157,7 @@ Summary: Implemented: 141, Partial: 14, Not implemented: 4, Won't (SRS): 1 (of 1
 | FR-CFG-002 | Fee configuration | Must | Implemented | services/settings, services/products |
 | FR-CFG-003 | Item categories and appraisal checklists | Must | Implemented | services/settings, services/products |
 | FR-CFG-004 | Loan terms and calendar | Must | Implemented | services/settings, services/products |
-| FR-CFG-005 | Approval thresholds | Must | Partial | Thresholds and amount bands configurable and versioned. Multi-approver rules (number of approvers) not implemented — single approver. |
+| FR-CFG-005 | Approval thresholds | Must | Implemented | Thresholds and amount bands configurable and versioned (policy approval). Number of approvers per request type, currency and amount band via `approval.multi_approver_rules`; fixed on the request when raised; each approval an immutable `approval_decisions` row by a different eligible user; any rejection ends the request. `test_multi_approver.py`. |
 | FR-CFG-006 | Numbering | Must | Implemented | numbering.patterns technical setting; test_numbering_pattern_setting |
 | FR-CFG-007 | Business settings | Must | Partial | Branch profile seeded (no edit screen), currencies, payment methods, time zone, required fields, ID types, tolerance via settings. Business-date cut-off not implemented (SRS default disabled). |
 | FR-CFG-008 | Document templates | Must | Implemented | services/settings, services/products |

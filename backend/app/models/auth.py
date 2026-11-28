@@ -123,13 +123,29 @@ class ApprovalRequest(IdMixin, Base):
     decision_note: Mapped[str | None] = mapped_column(Text)
     executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     execution_result: Mapped[dict | None] = mapped_column(JSONB)
+    # distinct approvals needed, fixed when the request is raised (FR-CFG-005)
+    required_approvals: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     __table_args__ = (
+        CheckConstraint("required_approvals BETWEEN 1 AND 5", name="ck_approval_required_count"),
         enum_check("request_type", APPROVAL_TYPES, "ck_approval_type"),
         enum_check("status", APPROVAL_STATUSES, "ck_approval_status"),
         CheckConstraint("decided_by IS NULL OR decided_by <> requested_by", name="ck_approval_not_self"),
         Index("ix_approval_branch_status_type", "branch_id", "status", "request_type"),
         Index("ix_approval_entity", "entity_type", "entity_id"),
     )
+
+
+class ApprovalDecision(IdMixin, Base):
+    """One approval of a request by one user; immutable (FR-CFG-005). Rejections end the request and are recorded on
+    the request itself."""
+    __tablename__ = "approval_decisions"
+    request_id: Mapped[uuid.UUID] = uuid_fk("approval_requests.id", index=True)
+    user_id: Mapped[uuid.UUID] = uuid_fk("users.id")
+    sequence: Mapped[int] = mapped_column(Integer)
+    note: Mapped[str | None] = mapped_column(Text)
+    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    __table_args__ = (UniqueConstraint("request_id", "user_id", name="uq_approval_decision_user"),
+                      UniqueConstraint("request_id", "sequence", name="uq_approval_decision_seq"))
 
 
 class AuditLog(Base):

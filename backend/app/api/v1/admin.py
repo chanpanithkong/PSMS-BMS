@@ -18,7 +18,7 @@ from app.core.db import get_db
 from app.core.deps import authenticated, public, require
 from app.core.errors import ApiError, not_found
 from app.core.permissions import APPROVAL_PERMISSION
-from app.models.auth import ApprovalRequest, AuditLog, Permission, Role, RolePermission, User, UserRole
+from app.models.auth import ApprovalDecision, ApprovalRequest, AuditLog, Permission, Role, RolePermission, User, UserRole
 from app.models.system import Notification
 from app.services import approvals as approvals_svc
 from app.services import auth as auth_svc
@@ -199,9 +199,11 @@ def list_permissions(actor: Actor = Depends(require("user.view")), db: Session =
 
 
 def _approval(db: Session, r: ApprovalRequest, actor: Actor) -> dict:
-    names = dict(db.execute(select(User.id, User.display_name).where(User.id.in_([r.requested_by, r.decided_by]))).all())
+    given = approvals_svc.approvals_of(db, r.id)
+    names = dict(db.execute(select(User.id, User.display_name).where(
+        User.id.in_([r.requested_by, r.decided_by] + [d.user_id for d in given]))).all())
     can = False
-    if r.status == "PENDING":
+    if r.status == "PENDING" and not any(str(d.user_id) == str(actor.user_id) for d in given):
         try:
             approvals_svc.check_can_decide(actor, r)
             can = True
@@ -213,6 +215,9 @@ def _approval(db: Session, r: ApprovalRequest, actor: Actor) -> dict:
                    "decision_note", "executed_at", "execution_result"],
                requested_by_name=names.get(r.requested_by), decided_by_name=names.get(r.decided_by),
                required_permission=APPROVAL_PERMISSION[r.request_type], can_decide=can,
+               required_approvals=r.required_approvals or 1,
+               approvals=[{"sequence": d.sequence, "user_id": str(d.user_id), "name": names.get(d.user_id),
+                           "note": d.note, "decided_at": d.decided_at} for d in given],
                is_mine=str(r.requested_by) == str(actor.user_id))
 
 
@@ -229,7 +234,9 @@ def list_approvals(status: str | None = None, request_type: str | None = None, m
         stmt = stmt.where(or_(ApprovalRequest.requested_by == actor.user_id, ApprovalRequest.request_type.in_(decidable)))
     if actionable:
         stmt = stmt.where(ApprovalRequest.status == "PENDING", ApprovalRequest.request_type.in_(decidable),
-                          ApprovalRequest.requested_by != actor.user_id)
+                          ApprovalRequest.requested_by != actor.user_id,
+                          ~select(ApprovalDecision.id).where(ApprovalDecision.request_id == ApprovalRequest.id,
+                                                             ApprovalDecision.user_id == actor.user_id).exists())
     if status:
         stmt = stmt.where(ApprovalRequest.status == status)
     if request_type:

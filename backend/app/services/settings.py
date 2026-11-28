@@ -74,6 +74,36 @@ def _per_currency(v):
     return out
 
 
+def _approver_rules(v):
+    from app.models.auth import APPROVAL_TYPES
+    if not isinstance(v, list):
+        raise ValueError('must be a list of rules, e.g. [{"request_type": "LOAN_LIMIT", "currency": "USD", '
+                         '"min_amount": "5000.00", "approvers": 2}]')
+    out = []
+    for r in v:
+        if not isinstance(r, dict) or set(r) - {"request_type", "currency", "min_amount", "approvers"}:
+            raise ValueError("each rule has request_type, approvers and optional currency and min_amount")
+        if r.get("request_type") not in APPROVAL_TYPES:
+            raise ValueError(f"unknown request type {r.get('request_type')}")
+        n = r.get("approvers")
+        if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= 5:
+            raise ValueError("approvers must be a whole number from 1 to 5")
+        rule_ = {"request_type": r["request_type"], "approvers": n}
+        if r.get("currency") is not None:
+            if r["currency"] not in ISO_MINOR_UNITS:
+                raise ValueError(f"unsupported currency {r['currency']}")
+            rule_["currency"] = r["currency"]
+        if r.get("min_amount") is not None:
+            if "currency" not in rule_:
+                raise ValueError("a rule with min_amount must name its currency")
+            d = to_decimal(r["min_amount"])
+            if d < 0:
+                raise ValueError("min_amount must not be negative")
+            rule_["min_amount"] = str(d)
+        out.append(rule_)
+    return out
+
+
 def _rates(v):
     if not isinstance(v, dict):
         raise ValueError("must map methods to maximum rates")
@@ -198,6 +228,12 @@ CATALOGUE: dict[str, SettingDef] = {d.key: d for d in [
     SettingDef("approval.loan_threshold", "POLICY", "Loan amount approved without manager approval",
                "Loans above this principal require LOAN_LIMIT approval.", _per_currency, None, None,
                "BR-ELG-003, FR-CTR-002, OQ-16", "Business Owner", "Every loan requires approval."),
+    SettingDef("approval.multi_approver_rules", "POLICY", "Requests that need more than one approver",
+               "Rules by request type, optionally from an amount in a currency, e.g. "
+               '[{"request_type": "LOAN_LIMIT", "currency": "USD", "min_amount": "5000.00", "approvers": 2}]. '
+               "Each approver must be a different eligible user; the highest matching rule applies and is fixed when "
+               "the request is raised.", _approver_rules, [],
+               "One approver for every request until the business owner sets rules", "FR-CFG-005", "Business Owner"),
     SettingDef("cash.difference_tolerance", "POLICY", "Cash difference tolerance",
                "Differences above this amount require manager approval.", _per_currency, None, None,
                "BR-CSH-002, FR-CSH-008", "Accountant", "Every non-zero difference requires approval."),

@@ -20,7 +20,7 @@ documentation: `/api/docs` when `EXPOSE_DOCS=true` and not in production (develo
 |---|---|
 | Auth | `/auth/login`, `/auth/logout`, `/auth/me`, `/auth/password/change`, `/auth/sessions` |
 | Users & roles | `/users`, `/users/{id}`, `/users/{id}/status|unlock|reset-password`, `/roles`, `/roles/{id}/permissions`, `/permissions` |
-| Approvals | `/approval-requests`, `/approval-requests/{id}`, `/approval-requests/{id}/decision|cancel` |
+| Approvals | `/approval-requests`, `/approval-requests/{id}`, `/approval-requests/{id}/decision|cancel` (decision returns PENDING with `approvals` / `required_approvals` until enough distinct approvers have approved) |
 | Settings | `/settings`, `/settings/{key}` (PUT), `/settings/public/runtime`, `/holidays`, `/document-templates` |
 | Customers | `/customers`, `/customers/{id}`, `/customers/{id}/status|identifications|documents|history`, `/identifications/{iid}/verify|reveal` |
 | Items & inventory | `/items`, `/items/{id}`, `/items/{id}/photos|history|label|intake|movements|incidents|observations|disposal-requests|disposals`, `/item-categories`, `/storage-locations`, `/movements`, `/incidents`, `/stock-counts` |

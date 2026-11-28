@@ -17,7 +17,7 @@ from app.core.context import Actor
 from app.core.errors import ApiError, not_found
 from app.core.numbering import next_number
 from app.core.permissions import APPROVAL_PERMISSION
-from app.models.auth import ApprovalRequest
+from app.models.auth import ApprovalDecision, ApprovalRequest
 from app.services import notifications
 
 Executor = Callable[[Session, Actor, ApprovalRequest], dict]
@@ -33,6 +33,26 @@ def register(request_type: str, execute: Executor, reject: Executor | None = Non
         REJECTORS[request_type] = reject
     if link:
         LINKS[request_type] = link
+
+
+def required_approvals(db: Session, request_type: str, amount: Decimal | None, currency: str | None) -> int:
+    """FR-CFG-005: the number of distinct approvers the matching rules ask for (highest wins; default one)."""
+    from app.services import settings as settings_svc
+    need = 1
+    for r in settings_svc.get(db, "approval.multi_approver_rules", []) or []:
+        if r["request_type"] != request_type:
+            continue
+        if r.get("currency") and r["currency"] != currency:
+            continue
+        if r.get("min_amount") is not None and (amount is None or Decimal(amount) < Decimal(r["min_amount"])):
+            continue
+        need = max(need, int(r["approvers"]))
+    return need
+
+
+def approvals_of(db: Session, request_id: uuid.UUID) -> list[ApprovalDecision]:
+    return list(db.execute(select(ApprovalDecision).where(ApprovalDecision.request_id == request_id)
+                           .order_by(ApprovalDecision.sequence)).scalars())
 
 
 def create(db: Session, actor: Actor, request_type: str, entity_type: str, entity_id: uuid.UUID, action: str,
@@ -52,11 +72,13 @@ def create(db: Session, actor: Actor, request_type: str, entity_type: str, entit
     req = ApprovalRequest(branch_id=bid, request_number=next_number(db, bid, "approval", actor.business_date),
                           request_type=request_type, entity_type=entity_type, entity_id=entity_id, action=action,
                           amount=amount, currency=currency, reason=reason.strip(), payload=payload or {},
-                          requested_by=actor.user_id, excluded_approvers=sorted(excluded))
+                          requested_by=actor.user_id, excluded_approvers=sorted(excluded),
+                          required_approvals=required_approvals(db, request_type, amount, currency))
     db.add(req)
     db.flush()
     audit(db, actor, "approval.request", entity_type=entity_type, entity_id=entity_id, approval_request_id=req.id,
-          after={"type": request_type, "action": action, "amount": amount, "payload": payload}, reason=reason,
+          after={"type": request_type, "action": action, "amount": amount, "payload": payload,
+                 "required_approvals": req.required_approvals}, reason=reason,
           amount=amount)
     perm = APPROVAL_PERMISSION[request_type]
     notifications.notify_permission(
@@ -95,6 +117,25 @@ def decide(db: Session, actor: Actor, request_id: uuid.UUID, decision: str, note
         raise ApiError(422, "VALIDATION_ERROR", "A rejection reason is required",
                        errors=[{"field": "note", "message": "Required"}])
     now = datetime.now(timezone.utc)
+    given = approvals_of(db, req.id)
+    if any(str(d.user_id) == str(actor.user_id) for d in given):
+        raise ApiError(409, "ALREADY_APPROVED", "You have already approved this request; another approver is needed",
+                       rule_id="FR-CFG-005")
+    if decision == "APPROVE":
+        db.add(ApprovalDecision(request_id=req.id, user_id=actor.user_id, sequence=len(given) + 1,
+                                note=(note or "").strip() or None, decided_at=now))
+        db.flush()
+        if len(given) + 1 < (req.required_approvals or 1):
+            audit(db, actor, "approval.partial", entity_type=req.entity_type, entity_id=req.entity_id,
+                  approval_request_id=req.id, after={"type": req.request_type, "approvals": len(given) + 1,
+                                                     "required": req.required_approvals}, reason=note, amount=req.amount)
+            notifications.notify_permission(
+                db, req.branch_id, APPROVAL_PERMISSION[req.request_type], "PENDING_APPROVAL",
+                f"Further approval needed: {req.action}",
+                f"{req.request_number} — {len(given) + 1} of {req.required_approvals} approvals",
+                link=f"/approvals/{req.id}", severity="WARNING", dedupe_key=f"approval:{req.id}:{len(given) + 1}",
+                exclude=[uuid.UUID(u) for u in (req.excluded_approvers or [])] + [d.user_id for d in given] + [actor.user_id])
+            return req
     req.decided_by, req.decided_at, req.decision_note = actor.user_id, now, (note or "").strip() or None
     if decision == "APPROVE":
         req.status = "APPROVED"

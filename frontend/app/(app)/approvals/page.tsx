@@ -5,7 +5,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Badge, NativeSelect, Tabs, TabsList, TabsTrigger } from "@/components/ui/primitives";
 import { DataTable, Money, PageHeader, StatusBadge } from "@/components/common";
 
-interface Approval { id: string; request_number: string; request_type: string; entity_type: string; entity_id: string; action: string; amount: string | null; currency: string | null; reason: string;
+interface Approval { required_approvals: number; approvals: unknown[]; id: string; request_number: string; request_type: string; entity_type: string; entity_id: string; action: string; amount: string | null; currency: string | null; reason: string;
   payload: Record<string, unknown>; status: string; requested_by_name: string; requested_at: string; decided_by_name: string | null; decided_at: string | null; decision_note: string | null;
   execution_result: Record<string, unknown> | null; required_permission: string; can_decide: boolean; is_mine: boolean }
 
@@ -17,7 +17,7 @@ const cols: ColumnDef<Approval, unknown>[] = [
   { header: "Action", cell: ({ row }) => <span className="line-clamp-1 max-w-sm">{row.original.action}</span> },
   { header: "Amount", cell: ({ row }) => row.original.amount ? <Money value={row.original.amount} currency={row.original.currency} /> : "—" },
   { header: "Requested by", cell: ({ row }) => <span>{row.original.requested_by_name}<span className="block text-xs text-muted-foreground">{new Date(row.original.requested_at).toLocaleString()}</span></span> },
-  { header: "Status", cell: ({ row }) => <span className="flex gap-1"><StatusBadge status={row.original.status} />{row.original.can_decide && <Badge tone="primary">You can decide</Badge>}</span> },
+  { header: "Status", cell: ({ row }) => <span className="flex gap-1"><StatusBadge status={row.original.status} />{row.original.status === "PENDING" && row.original.required_approvals > 1 && <Badge tone="warning">{row.original.approvals.length}/{row.original.required_approvals} approvals</Badge>}{row.original.can_decide && <Badge tone="primary">You can decide</Badge>}</span> },
 ];
 
 function List() {

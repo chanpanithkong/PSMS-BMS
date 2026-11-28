@@ -4,13 +4,15 @@ import { use, useState } from "react";
 import { Check, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
+import { useSession } from "@/lib/session";
 import { Button } from "@/components/ui/button";
 import { Alert, Textarea } from "@/components/ui/primitives";
 import { DL, ErrorState, Field, Money, PageHeader, Section, StatusBadge, useApi } from "@/components/common";
 
 interface Approval { id: string; request_number: string; request_type: string; entity_type: string; entity_id: string; action: string; amount: string | null; currency: string | null; reason: string;
   payload: Record<string, unknown>; status: string; requested_by_name: string; requested_at: string; decided_by_name: string | null; decided_at: string | null; decision_note: string | null;
-  execution_result: Record<string, unknown> | null; required_permission: string; can_decide: boolean; is_mine: boolean }
+  execution_result: Record<string, unknown> | null; required_permission: string; can_decide: boolean; is_mine: boolean;
+  required_approvals: number; approvals: { sequence: number; user_id: string; name: string | null; note: string | null; decided_at: string }[] }
 
 const LINK: Record<string, (id: string, p: Record<string, unknown>) => string> = {
   contract: (id) => `/contracts/${id}`, payment: (id) => `/payments/${id}`, item: (id) => `/items/${id}`, loan_product: (id) => `/settings/products/${id}`,
@@ -35,6 +37,7 @@ function Payload({ p }: { p: Record<string, unknown> }) {
 
 export default function ApprovalDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  const { me } = useSession();
   const { data: a, error, reload } = useApi<Approval>(`/approval-requests/${id}`);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -42,9 +45,10 @@ export default function ApprovalDetail({ params }: { params: Promise<{ id: strin
   if (!a) return null;
   const decide = async (decision: "APPROVE" | "REJECT") => {
     setBusy(true);
-    try { const r = await api.post<Approval>(`/approval-requests/${id}/decision`, { decision, note: note || null }); toast.success(`Request ${r.status.toLowerCase()}`); reload(); }
+    try { const r = await api.post<Approval>(`/approval-requests/${id}/decision`, { decision, note: note || null }); toast.success(r.status === "PENDING" ? `Approval ${r.approvals.length} of ${r.required_approvals} recorded` : `Request ${r.status.toLowerCase()}`); reload(); }
     catch (e) { toast.error(errorMessage(e)); } finally { setBusy(false); }
   };
+  const approvedByMe = a.approvals.some((x) => x.user_id === me?.id);
   const target = LINK[a.entity_type]?.(a.entity_id, a.payload);
   return (
     <>
@@ -59,11 +63,16 @@ export default function ApprovalDetail({ params }: { params: Promise<{ id: strin
           <div className="mt-4"><Payload p={a.payload} /></div>
         </Section>
         <Section title="Decision">
+          {(a.required_approvals > 1 || a.approvals.length > 1) && <div className="mb-4 space-y-2 text-sm">
+            <p className="font-medium">Approvals {a.approvals.length} of {a.required_approvals} <span className="font-normal text-muted-foreground">· each by a different eligible user (FR-CFG-005)</span></p>
+            {a.approvals.map((x) => <div key={x.sequence} className="rounded-md border p-2"><div className="flex justify-between gap-2"><b>{x.name}</b><span className="text-xs text-muted-foreground">{new Date(x.decided_at).toLocaleString()}</span></div>
+              {x.note && <p className="text-xs text-muted-foreground">{x.note}</p>}</div>)}
+          </div>}
           {a.status === "PENDING" ? a.can_decide ? <div className="space-y-3">
             <Field label="Note" hint="Required when rejecting"><Textarea value={note} onChange={(e) => setNote(e.target.value)} /></Field>
             <div className="flex gap-2"><Button variant="success" disabled={busy} onClick={() => decide("APPROVE")}><Check /> Approve</Button>
               <Button variant="destructive" disabled={busy || note.trim().length < 3} onClick={() => decide("REJECT")}><X /> Reject</Button></div>
-          </div> : <Alert tone="info">{a.is_mine ? "You raised this request and cannot decide it (BR-AUT-002)." : `Deciding requires ${a.required_permission}, an adequate amount band, and not being the creator of the transaction.`}</Alert>
+          </div> : <Alert tone="info">{approvedByMe ? "You have approved this request. It needs another approver; no one can approve twice." : a.is_mine ? "You raised this request and cannot decide it (BR-AUT-002)." : `Deciding requires ${a.required_permission}, an adequate amount band, and not being the creator of the transaction.`}</Alert>
             : <DL cols={1} items={[["Decided by", a.decided_by_name], ["Decided at", a.decided_at && new Date(a.decided_at).toLocaleString()], ["Note", a.decision_note],
               ["Result", a.execution_result ? <pre key="r" className="text-xs whitespace-pre-wrap">{JSON.stringify(a.execution_result, null, 2)}</pre> : "—"]]} />}
         </Section>
