@@ -91,7 +91,7 @@ def build(db: Session, actor: Actor) -> dict:
         sections["trend"] = trend
     if actor.can("cash.view"):
         sess = db.execute(select(CashierSession).where(CashierSession.branch_id.in_(b),
-                                                       CashierSession.status.in_(("OPEN", "REOPENED", "PENDING_APPROVAL")))).scalars().all()
+                                                       CashierSession.status.in_(cash_svc.LIVE_STATES))).scalars().all()
         from app.models.auth import User
         names = dict(db.execute(select(User.id, User.display_name)).all())
         sections["cashiers"] = [{"session": s.session_number, "cashier": names.get(s.cashier_id), "status": s.status,
@@ -104,7 +104,7 @@ def build(db: Session, actor: Actor) -> dict:
         ind.append(_ind("cash_differences", "Cash differences pending", diffs, "Reconciliations awaiting manager approval",
                         href="/approvals?type=CASH_DIFFERENCE", tone="danger" if diffs else None))
     my = db.execute(select(CashierSession).where(CashierSession.cashier_id == actor.user_id,
-                                                 CashierSession.status.in_(("OPEN", "REOPENED", "PENDING_APPROVAL")))).scalar_one_or_none()
+                                                 CashierSession.status.in_(cash_svc.LIVE_STATES))).scalar_one_or_none()
     if actor.can("cash.session.open"):
         if my:
             sections["my_session"] = {"id": str(my.id), "session": my.session_number, "status": my.status,

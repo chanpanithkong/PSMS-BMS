@@ -24,7 +24,7 @@ export default function Sessions() {
       <DataTable<S> path="/cashier-sessions" query={q} columns={cols} rowHref={(r) => `/cashier/sessions/${r.id}`}
         toolbar={<form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setQ(Object.fromEntries(Object.entries(f).filter(([, v]) => v))); }}>
           <Input type="date" className="w-40" value={f.business_date} onChange={(e) => setF({ ...f, business_date: e.target.value })} aria-label="Business date" />
-          <NativeSelect className="w-44" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })} aria-label="Status"><option value="">Any status</option>{["OPEN", "PENDING_APPROVAL", "CLOSED", "REOPENED"].map((s) => <option key={s}>{s}</option>)}</NativeSelect>
+          <NativeSelect className="w-44" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })} aria-label="Status"><option value="">Any status</option>{["OPEN", "PENDING_OPENING", "PENDING_APPROVAL", "CLOSED", "REOPENED", "CANCELLED"].map((s) => <option key={s}>{s}</option>)}</NativeSelect>
           <Button variant="secondary">Filter</Button></form>} />
     </>
   );

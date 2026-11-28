@@ -6,7 +6,7 @@ one role per user, one item per contract, fixed annual interest, unversioned pro
 ## Verified
 | Check | Result |
 |---|---|
-| Backend tests (pytest, PostgreSQL 16) | **77 passed** — engine E1–E18, auth/RBAC/approvals, 16 end-to-end API workflows, 6 contract-amendment tests |
+| Backend tests (pytest, PostgreSQL 16) | **83 passed** — engine E1–E18, auth/RBAC/approvals, 16 end-to-end API workflows, 6 contract-amendment tests, 6 opening-float tests |
 | Playwright E2E against the Docker stack | **4 passed** — workflows 1, 2, 4, 5 through the real UI |
 | Frontend | `tsc` strict clean, ESLint 0 errors, `next build` 56 routes |
 | Docker Compose | db, backend, worker, frontend all healthy on Docker Desktop (Windows) |
@@ -23,7 +23,7 @@ one role per user, one item per contract, fixed annual interest, unversioned pro
 | 4 Financial operations (repayments, allocation, idempotency, reversals with recalculation, refunds, waivers, renewals, redemption, release with SoD, exception release) | Done |
 | 5 Custody & collections (maturing/overdue, daily evaluation job, contacts, notices, arrangements, incidents, stock counts) | Done |
 | 6 Forfeiture & disposal (eligibility evidence, legal reference, owner approval, cancellation by payment, disposal approval, proceeds, surplus/deficit) | Done |
-| 7 Cashier (sessions, denominations, blind count, movements, transfers with dual control, reconciliation, difference approval, reopen) | Done (opening-float second confirmation, expenses not implemented) |
+| 7 Cashier (sessions, denominations, blind count, movements, transfers with dual control, reconciliation, difference approval, reopen) | Done (expenses not implemented) |
 | 8 Reports (RPT-01…16, FIN-07, FIN-08, Excel/PDF, export audit, role dashboards) | Done (background export jobs not implemented) |
 | 9 Administration (users, roles/permissions/bands, policies, products, categories, drawers, calendar, templates, notifications, audit search/export) | Done |
 | 10 Quality & deployment | Partial — see "Outstanding" |
@@ -35,7 +35,7 @@ Requirement-level status: [docs/REQUIREMENTS_TRACEABILITY.md](docs/REQUIREMENTS_
 * **Business decisions** (docs/OPEN_BUSINESS_DECISIONS.md): all policies ship unconfigured; legal wording of templates is a placeholder.
 * **Not implemented:** MFA; petty-cash expenses; background report exports; email/SMS.
 * **Partial:** self-service password reset, refresh-token rotation, multi-branch isolation test, multi-approver rules,
-  Khmer translations and PDF reference test, re-appraisal within renewal, customer webcam photo, opening-float confirmation.
+  Khmer translations and PDF reference test, re-appraisal within renewal, customer webcam photo.
 * **Testing gaps:** concurrency stress, property-based engine tests, coverage, full role × endpoint matrix, performance,
   accessibility scan, security scans, UI E2E for renewal and forfeiture.
 * **Operations:** TLS reverse proxy, WAL/PITR, encrypted off-site backup copies, monitoring/alerting, retention job.

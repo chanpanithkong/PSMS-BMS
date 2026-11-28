@@ -31,7 +31,7 @@ documentation: `/api/docs` when `EXPOSE_DOCS=true` and not in production (develo
 | Release | `/contracts/{id}/release-readiness`, `/contracts/{id}/release`, `/contracts/{id}/exception-release-requests`, `/releases`, `/releases/{id}/reverse` |
 | Collections | `/collections/maturing`, `/collections/overdue`, `/contracts/{id}/contact-logs|notices|arrangements`, `/contact-logs`, `/notices`, `/jobs/daily-evaluation` |
 | Forfeiture | `/forfeiture/eligible`, `/contracts/{id}/forfeiture-reviews`, `/forfeiture/reviews`, `/forfeiture/items`, `/disposals` |
-| Cashier | `/cash-drawers`, `/cashier-sessions`, `/cashier-sessions/current`, `/{id}/close|reopen`, `/cash-transfers`, `/{id}/confirm|cancel`, `/reconciliations/daily` |
+| Cashier | `/cash-drawers`, `/cashier-sessions`, `/cashier-sessions/current`, `/{id}/close|reopen|confirm-opening|cancel-opening`, `/cash-transfers`, `/{id}/confirm|cancel`, `/reconciliations/daily` |
 | Reports | `/reports`, `/reports/{code}/runs` (`format` json/xlsx/pdf), `/dashboard`, `/work-queue` |
 | Documents | `/documents`, `/documents/{id}/pdf`, `/documents/{id}/reprint` |
 | Other | `/search`, `/notifications`, `/notifications/mark`, `/audit-logs`, `/audit-logs/export`, `/health/live`, `/health/ready` |

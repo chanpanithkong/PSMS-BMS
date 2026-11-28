@@ -61,3 +61,5 @@ UI: every policy screen shows a status badge (`Unconfigured`, `Draft`, `Pending 
 6. **Loan approval** is required when no threshold is configured, when principal > configured threshold, when LTV exceeds the limit, or when the customer is RESTRICTED. Blocked customers are refused outright (BR-CUS-003).
 
 **Contract amendments (FR-CTR-011).** `contract.amendment_cost_increase_permitted` is seeded **false**, so amendments that would raise a customer's payoff are refused. Owner and legal adviser to confirm whether any cost-increasing amendment is ever allowed, and whether owner approval should apply to every amendment type.
+
+**Opening float confirmation (FR-CSH-001).** `cash.opening_confirmation_required` is seeded **false**: floats from the previous closing are checked automatically, but a vault float opens on the cashier's own count. Owner to decide whether a second user must count every vault float. Opening differences use the same `cash.difference_tolerance` as closing.

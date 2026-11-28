@@ -32,7 +32,7 @@ export function PageHeader({ title, description, crumbs, actions, icon: Icon }: 
 }
 
 const TONES: Record<string, "success" | "warning" | "danger" | "info" | "default" | "primary" | "outline"> = {
-  ACTIVE: "success", APPROVED: "info", EXECUTED: "success", DRAFT: "default", PENDING_APPROVAL: "warning", PENDING: "warning",
+  ACTIVE: "success", APPROVED: "info", EXECUTED: "success", DRAFT: "default", PENDING_APPROVAL: "warning", PENDING_OPENING: "warning", PENDING: "warning",
   REDEMPTION_PAID: "info", REDEEMED: "default", FORFEITURE_REVIEW: "warning", FORFEITED: "danger", CANCELLED: "outline",
   CURRENT: "success", MATURED: "warning", IN_GRACE: "warning", OVERDUE: "danger", POSTED: "success", REVERSED: "danger",
   REJECTED: "danger", IN_CUSTODY: "success", RELEASE_PENDING: "warning", RELEASED: "default", DISPOSAL_APPROVED: "warning",

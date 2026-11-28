@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PageHeader, ReasonDialog, useApi } from "@/components/common";
-import { SessionView, type SessionDetail } from "@/components/session-view";
+import { PendingOpening, SessionView, type SessionDetail } from "@/components/session-view";
 
 export default function SessionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -18,6 +18,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
     <>
       <PageHeader title={`Session ${s.session_number}`} crumbs={[{ label: "Cashier" }, { label: "Session history", href: "/cashier/sessions" }, { label: s.session_number }]}
         actions={s.status === "CLOSED" && can("cash.session.reopen.request") && <Button variant="outline" onClick={() => setReopen(true)}>Request reopening</Button>} />
+      <PendingOpening s={s} reload={reload} />
       <SessionView s={s} />
       <ReasonDialog open={reopen} onOpenChange={setReopen} title="Request session reopening" description="Closed sessions are never edited; reopening requires owner approval (BR-CSH-004)."
         onSubmit={async (reason) => { await api.post(`/cashier-sessions/${id}/reopen`, { reason }); toast.success("Reopening requested"); }} />

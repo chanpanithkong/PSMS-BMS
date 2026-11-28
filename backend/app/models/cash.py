@@ -4,7 +4,7 @@ from sqlalchemy import BigInteger, Boolean, Computed, Index, text
 from app.core.db import Base, CreatedMixin, IdMixin
 from app.models.common import *  # noqa: F403
 
-SESSION_STATUSES = ("OPEN", "PENDING_APPROVAL", "CLOSED", "REOPENED")
+SESSION_STATUSES = ("OPEN", "PENDING_APPROVAL", "CLOSED", "REOPENED", "PENDING_OPENING", "CANCELLED")
 MOVEMENT_PURPOSES = ("OPENING_FLOAT", "LOAN_DISBURSEMENT", "REPAYMENT_PRINCIPAL", "REPAYMENT_INTEREST", "REPAYMENT_FEE",
                      "REPAYMENT_OVERDUE", "CASH_ROUNDING", "CUSTOMER_CREDIT", "REFUND", "REVERSAL", "DISPOSAL_PROCEEDS",
                      "TRANSFER_IN", "TRANSFER_OUT", "EXPENSE", "OVER_SHORT")
@@ -25,8 +25,17 @@ class CashierSession(IdMixin, CreatedMixin, Base):
     opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reopen_count: Mapped[int] = mapped_column(Integer, default=0)
+    # FR-CSH-001 AC2: the amount the float should equal (previous closing count, or the confirming user's count)
+    opening_expected_amount: Mapped[Decimal | None] = mapped_column(MONEY)
+    opening_reference_session_id: Mapped[uuid.UUID | None] = uuid_fk("cashier_sessions.id", nullable=True)
+    opening_confirmed_by: Mapped[uuid.UUID | None] = uuid_fk("users.id", nullable=True)
+    opening_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    opening_confirmed_amount: Mapped[Decimal | None] = mapped_column(MONEY)
+    opening_approval_request_id: Mapped[uuid.UUID | None] = uuid_fk("approval_requests.id", nullable=True)
+    opening_note: Mapped[str | None] = mapped_column(Text)
     __table_args__ = (
         enum_check("status", SESSION_STATUSES, "ck_session_status"),
+        CheckConstraint("opening_confirmed_by IS NULL OR opening_confirmed_by <> cashier_id", name="ck_session_opening_dual"),
         CheckConstraint("opening_amount >= 0", name="ck_session_opening"),
         Index("uq_session_open_cashier", "cashier_id", unique=True, postgresql_where=text("status IN ('OPEN','REOPENED')")),
         Index("uq_session_open_drawer", "drawer_id", unique=True, postgresql_where=text("status IN ('OPEN','REOPENED')")),

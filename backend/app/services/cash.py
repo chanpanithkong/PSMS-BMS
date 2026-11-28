@@ -17,6 +17,8 @@ from app.services import approvals, notifications
 from app.services import settings as settings_svc
 
 OPEN_STATES = ("OPEN", "REOPENED")
+# sessions that block a new session for the same cashier or drawer
+LIVE_STATES = OPEN_STATES + ("PENDING_APPROVAL", "PENDING_OPENING")
 
 
 def expected_balance(db: Session, session_id: uuid.UUID) -> Decimal:
@@ -97,8 +99,23 @@ def save_drawer(db: Session, actor: Actor, code: str, name: str, currency: str, 
 # ------------------------------------------------------------------------------------------------ sessions
 
 
+def _previous_closing(db: Session, drawer: CashDrawer) -> tuple[CashierSession, Decimal] | None:
+    """The last closed session on this drawer and its accepted closing count (carried forward, FR-CSH-002)."""
+    prev = db.execute(select(CashierSession).where(CashierSession.drawer_id == drawer.id, CashierSession.status == "CLOSED")
+                      .order_by(CashierSession.closed_at.desc()).limit(1)).scalar_one_or_none()
+    if prev is None:
+        return None
+    rec = db.execute(select(CashReconciliation).where(CashReconciliation.session_id == prev.id,
+                                                      CashReconciliation.status.in_(("WITHIN_TOLERANCE", "APPROVED")))
+                     .order_by(CashReconciliation.sequence.desc()).limit(1)).scalar_one_or_none()
+    return (prev, rec.counted_amount) if rec else None
+
+
 def open_session(db: Session, actor: Actor, drawer_id: uuid.UUID, opening_amount: Decimal, opening_source: str,
-                 denominations: dict | None) -> CashierSession:
+                 denominations: dict | None, note: str | None = None) -> CashierSession:
+    """FR-CSH-001/002. The float is compared with its source: the previous closing count of the drawer, or the count
+    of a second user for a vault float. A difference, or a float with no reference amount, needs manager approval
+    before the session can post transactions."""
     d = db.get(CashDrawer, drawer_id)
     if d is None or d.branch_id not in actor.branch_ids or not d.is_active:
         raise ApiError(422, "VALIDATION_ERROR", "Drawer not found or inactive")
@@ -107,24 +124,131 @@ def open_session(db: Session, actor: Actor, drawer_id: uuid.UUID, opening_amount
     if opening_source not in ("VAULT_TRANSFER", "PREVIOUS_CLOSING", "OTHER"):
         raise ApiError(422, "VALIDATION_ERROR", "Opening source must be VAULT_TRANSFER, PREVIOUS_CLOSING or OTHER")
     if db.execute(select(CashierSession.id).where(CashierSession.cashier_id == actor.user_id,
-                                                  CashierSession.status.in_(OPEN_STATES + ("PENDING_APPROVAL",)))).first():
+                                                  CashierSession.status.in_(LIVE_STATES))).first():
         raise ApiError(409, "INVALID_STATE", "You already have an open or pending session", rule_id="BR-CSH-001")
     if db.execute(select(CashierSession.id).where(CashierSession.drawer_id == d.id,
-                                                  CashierSession.status.in_(OPEN_STATES + ("PENDING_APPROVAL",)))).first():
-        raise ApiError(409, "INVALID_STATE", "This drawer already has an open session", rule_id="BR-CSH-001")
+                                                  CashierSession.status.in_(LIVE_STATES))).first():
+        raise ApiError(409, "INVALID_STATE", "This drawer already has an open or pending session", rule_id="BR-CSH-001")
     if denominations:
         total = sum(to_decimal(k) * int(v) for k, v in denominations.items())
         if total != opening_amount:
             raise ApiError(422, "VALIDATION_ERROR", f"Denomination total {total} does not equal opening amount {opening_amount}")
+    expected, ref_id = None, None
+    if opening_source == "PREVIOUS_CLOSING":
+        prev = _previous_closing(db, d)
+        if prev is None:
+            raise rule("FR-CSH-001", f"Drawer {d.code} has no closed session with an accepted count to carry forward; "
+                                     "choose vault transfer instead")
+        ref_id, expected = prev[0].id, prev[1]
+    if opening_source == "OTHER" and not (note and len(note.strip()) >= 3):
+        raise ApiError(422, "VALIDATION_ERROR", "Explain where the float came from",
+                       errors=[{"field": "note", "message": "Required for source OTHER"}])
     s = CashierSession(branch_id=actor.branch_id, session_number=next_number(db, actor.branch_id, "session", actor.business_date),
                        drawer_id=d.id, cashier_id=actor.user_id, currency=d.currency, business_date=actor.business_date,
                        opening_amount=round_money(opening_amount, d.currency), opening_source=opening_source,
-                       opening_denominations=denominations, status="OPEN")
+                       opening_denominations=denominations, status="PENDING_OPENING", opening_expected_amount=expected,
+                       opening_reference_session_id=ref_id, opening_note=(note or "").strip() or None)
     db.add(s)
     db.flush()
+    confirm = bool(settings_svc.get(db, "cash.opening_confirmation_required", False))
     audit(db, actor, "cash.session.open", entity_type="cashier_session", entity_id=s.id,
-          after={"drawer": d.code, "opening_amount": s.opening_amount, "source": opening_source}, amount=s.opening_amount)
+          after={"drawer": d.code, "opening_amount": s.opening_amount, "source": opening_source, "expected": expected,
+                 "confirmation_required": confirm}, amount=s.opening_amount, reason=s.opening_note)
+    if confirm:
+        notifications.notify_permission(db, s.branch_id, "cash.transfer.confirm", "CASH_OPENING",
+                                        f"Confirm opening float of {s.session_number}",
+                                        f"{s.opening_amount} {s.currency} on drawer {d.code}", link=f"/cashier/sessions/{s.id}",
+                                        dedupe_key=f"opening:{s.id}", exclude=[actor.user_id])
+    else:
+        _evaluate_opening(db, actor, s)
     return s
+
+
+def _evaluate_opening(db: Session, actor: Actor, s: CashierSession) -> None:
+    """Opens the session, or sends the opening difference for manager approval (FR-CSH-001 AC2)."""
+    if s.opening_source == "VAULT_TRANSFER" and s.opening_confirmed_amount is not None:
+        s.opening_expected_amount = s.opening_confirmed_amount
+    expected = s.opening_expected_amount
+    tol = settings_svc.per_currency(db, "cash.difference_tolerance", s.currency)
+    tol = tol if tol is not None else ZERO
+    diff = None if expected is None else s.opening_amount - expected
+    if s.opening_source == "OTHER":
+        why = f"Opening float {s.opening_amount} {s.currency} has no vault or previous-closing reference: {s.opening_note}"
+    elif diff is not None and abs(diff) > tol:
+        why = (f"Opening float {s.opening_amount} differs from the {s.opening_source.replace('_', ' ').lower()} amount "
+               f"{expected} by {diff:+} {s.currency}") + (f". Note: {s.opening_note}" if s.opening_note else "")
+    else:
+        s.status = "OPEN"
+        return
+    req = approvals.create(db, actor, "CASH_DIFFERENCE", "cashier_session_opening", s.id,
+                           f"Opening float of session {s.session_number}", why,
+                           amount=abs(diff) if diff is not None else s.opening_amount, currency=s.currency,
+                           exclude=[s.cashier_id, s.opening_confirmed_by],
+                           payload={"opening": str(s.opening_amount), "expected": str(expected) if expected is not None else None,
+                                    "difference": str(diff) if diff is not None else None, "source": s.opening_source})
+    s.opening_approval_request_id = req.id
+    s.status = "PENDING_OPENING"
+
+
+def confirm_opening(db: Session, actor: Actor, session_id: uuid.UUID, counted: Decimal) -> CashierSession:
+    """Second-user confirmation of the opening float (FR-CSH-001: confirmed by a second user if configured)."""
+    s = db.execute(select(CashierSession).where(CashierSession.id == session_id).with_for_update()).scalar_one_or_none()
+    if s is None or s.branch_id not in actor.branch_ids:
+        raise not_found("Cashier session")
+    if s.status != "PENDING_OPENING" or s.opening_confirmed_by is not None or s.opening_approval_request_id is not None:
+        raise invalid_state("This session is not waiting for opening confirmation")
+    if s.cashier_id == actor.user_id:
+        raise ApiError(403, "SELF_APPROVAL_NOT_ALLOWED", "The opening float must be confirmed by a different user",
+                       rule_id="FR-CSH-001")
+    counted = round_money(counted, s.currency)
+    if counted != s.opening_amount:
+        audit(db, actor, "cash.session.opening_mismatch", entity_type="cashier_session", entity_id=s.id,
+              after={"cashier_count": s.opening_amount, "confirmer_count": counted}, outcome="FAILED")
+        raise rule("FR-CSH-001", f"Your count {counted} does not match the cashier's count {s.opening_amount}. Recount "
+                                 "together; the cashier can cancel and reopen with the agreed amount.")
+    s.opening_confirmed_by, s.opening_confirmed_at = actor.user_id, datetime.now(timezone.utc)
+    s.opening_confirmed_amount = counted
+    _evaluate_opening(db, actor, s)
+    audit(db, actor, "cash.session.opening_confirm", entity_type="cashier_session", entity_id=s.id,
+          after={"counted": counted, "status": s.status}, amount=counted)
+    return s
+
+
+def cancel_opening(db: Session, actor: Actor, session_id: uuid.UUID, reason: str) -> CashierSession:
+    s = db.execute(select(CashierSession).where(CashierSession.id == session_id).with_for_update()).scalar_one_or_none()
+    if s is None or s.branch_id not in actor.branch_ids:
+        raise not_found("Cashier session")
+    if s.cashier_id != actor.user_id:
+        raise ApiError(403, "PERMISSION_DENIED", "Only the session's cashier can cancel its opening")
+    if s.status != "PENDING_OPENING":
+        raise invalid_state("Only a session that has not opened yet can be cancelled")
+    if s.opening_approval_request_id:
+        from app.models.auth import ApprovalRequest
+        approvals.cancel_system(db, actor, db.get(ApprovalRequest, s.opening_approval_request_id), reason)
+    s.status, s.closed_at = "CANCELLED", datetime.now(timezone.utc)
+    audit(db, actor, "cash.session.opening_cancel", entity_type="cashier_session", entity_id=s.id, reason=reason)
+    return s
+
+
+def _exec_opening_difference(db: Session, actor: Actor, req) -> dict:
+    s = db.execute(select(CashierSession).where(CashierSession.id == req.entity_id).with_for_update()).scalar_one()
+    if s.status != "PENDING_OPENING":
+        raise invalid_state("Session is not awaiting approval of its opening float")
+    other = db.execute(select(CashierSession.id).where(
+        CashierSession.id != s.id, CashierSession.status.in_(OPEN_STATES),
+        (CashierSession.cashier_id == s.cashier_id) | (CashierSession.drawer_id == s.drawer_id))).first()
+    if other:
+        raise invalid_state("The cashier or drawer now has another open session; reject this opening")
+    s.status = "OPEN"
+    audit(db, actor, "cash.session.opening_approve", entity_type="cashier_session", entity_id=s.id, approval_request_id=req.id)
+    return {"session_status": s.status}
+
+
+def _reject_opening_difference(db: Session, actor: Actor, req) -> dict:
+    s = db.execute(select(CashierSession).where(CashierSession.id == req.entity_id).with_for_update()).scalar_one()
+    if s.status == "PENDING_OPENING":
+        s.status, s.closed_at = "CANCELLED", datetime.now(timezone.utc)   # cashier recounts and opens again
+    return {"session_status": s.status}
 
 
 def summary(db: Session, s: CashierSession) -> dict:
@@ -226,8 +350,8 @@ def request_reopen(db: Session, actor: Actor, session_id: uuid.UUID, reason: str
     if s.status != "CLOSED":
         raise invalid_state("Only closed sessions can be reopened")
     if db.execute(select(CashierSession.id).where(CashierSession.cashier_id == s.cashier_id,
-                                                  CashierSession.status.in_(OPEN_STATES))).first():
-        raise invalid_state("The cashier already has an open session")
+                                                  CashierSession.status.in_(LIVE_STATES))).first():
+        raise invalid_state("The cashier already has an open or pending session")
     return approvals.create(db, actor, "SESSION_REOPEN", "cashier_session", s.id, f"Reopen session {s.session_number}",
                             reason, payload={"requires_owner": True, "requires_owner_rule": "BR-CSH-004"})
 
@@ -342,5 +466,7 @@ def cancel_transfer(db: Session, actor: Actor, transfer_id: uuid.UUID, reason: s
 
 
 approvals.register("CASH_DIFFERENCE", _exec_difference, _reject_difference, link=lambda r: f"/cashier/sessions/{r.entity_id}")
+approvals.register("CASH_DIFFERENCE:cashier_session_opening", _exec_opening_difference, _reject_opening_difference,
+                   link=lambda r: f"/cashier/sessions/{r.entity_id}")
 approvals.register("SESSION_REOPEN", _exec_reopen, link=lambda r: f"/cashier/sessions/{r.entity_id}")
 approvals.register("CASH_TRANSFER", _exec_transfer, _reject_transfer, link=lambda r: "/cashier/transfers")

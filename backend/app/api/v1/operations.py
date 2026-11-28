@@ -297,6 +297,11 @@ class OpenSessionIn(Strict):
     opening_amount: DecimalStr
     opening_source: str
     denominations: dict[str, int] | None = None
+    note: str | None = Field(None, max_length=1000)
+
+
+class ConfirmOpeningIn(Strict):
+    counted_amount: DecimalStr
 
 
 def _session(db: Session, actor: Actor, s: CashierSession, detail: bool = False) -> dict:
@@ -305,10 +310,13 @@ def _session(db: Session, actor: Actor, s: CashierSession, detail: bool = False)
     drawer = db.get(CashDrawer, s.drawer_id)
     blind = bool(settings_svc.get(db, "cash.blind_count", False)) and s.status in cash_svc.OPEN_STATES and s.cashier_id == actor.user_id
     out = row(s, ["id", "session_number", "currency", "business_date", "opening_amount", "opening_source", "status",
-                  "opened_at", "closed_at", "reopen_count", "opening_denominations"],
+                  "opened_at", "closed_at", "reopen_count", "opening_denominations", "opening_expected_amount",
+                  "opening_confirmed_at", "opening_approval_request_id", "opening_note"],
               cashier={"id": str(cashier.id), "name": cashier.display_name}, drawer={"id": str(drawer.id), "code": drawer.code,
                                                                                     "name": drawer.name},
-              is_mine=s.cashier_id == actor.user_id, blind_count=blind)
+              is_mine=s.cashier_id == actor.user_id, blind_count=blind,
+              opening_confirmed_by=(lambda u: {"id": str(u.id), "name": u.display_name} if u else None)(
+                  db.get(User, s.opening_confirmed_by) if s.opening_confirmed_by else None))
     summ = cash_svc.summary(db, s)
     if blind:
         summ = {k: v for k, v in summ.items() if k not in ("expected",)}
@@ -331,14 +339,28 @@ def _session(db: Session, actor: Actor, s: CashierSession, detail: bool = False)
 @router.get("/cashier-sessions/current", tags=["Cashier"])
 def current_session(actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
     s = db.execute(select(CashierSession).where(CashierSession.cashier_id == actor.user_id,
-                                                CashierSession.status.in_(("OPEN", "REOPENED", "PENDING_APPROVAL")))).scalar_one_or_none()
+                                                CashierSession.status.in_(cash_svc.LIVE_STATES))).scalar_one_or_none()
     return _session(db, actor, s, detail=True) if s else None
 
 
 @router.post("/cashier-sessions", status_code=201, tags=["Cashier"])
 def open_session(body: OpenSessionIn, actor: Actor = Depends(require("cash.session.open")), db: Session = Depends(get_db, scope="function")):
-    s = cash_svc.open_session(db, actor, body.drawer_id, body.opening_amount, body.opening_source, body.denominations)
+    s = cash_svc.open_session(db, actor, body.drawer_id, body.opening_amount, body.opening_source, body.denominations,
+                              body.note)
     return _session(db, actor, s, True)
+
+
+@router.post("/cashier-sessions/{session_id}/confirm-opening", tags=["Cashier"])
+def confirm_opening(session_id: uuid.UUID, body: ConfirmOpeningIn, actor: Actor = Depends(require("cash.transfer.confirm")),
+                    db: Session = Depends(get_db, scope="function")):
+    """FR-CSH-001: a second user counts and confirms the opening float."""
+    return _session(db, actor, cash_svc.confirm_opening(db, actor, session_id, body.counted_amount), True)
+
+
+@router.post("/cashier-sessions/{session_id}/cancel-opening", tags=["Cashier"])
+def cancel_opening(session_id: uuid.UUID, body: ReasonIn, actor: Actor = Depends(require("cash.session.open")),
+                   db: Session = Depends(get_db, scope="function")):
+    return _session(db, actor, cash_svc.cancel_opening(db, actor, session_id, body.reason), True)
 
 
 @router.get("/cashier-sessions", tags=["Cashier"])

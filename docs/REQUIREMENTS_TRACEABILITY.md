@@ -2,7 +2,7 @@
 
 Status: **Implemented** = behaviour present in the backend service and API (and UI where applicable); where the evidence names a test, it is covered by an automated test — otherwise it is implemented but not separately tested; **Partial** = implemented with the stated gap; **Not implemented** = absent. Evidence names the module or test. Business policies remain configurable and unapproved — see OPEN_BUSINESS_DECISIONS.md.
 
-Summary: Implemented: 139, Partial: 16, Not implemented: 4, Won't (SRS): 1 (of 160 functional requirements).
+Summary: Implemented: 140, Partial: 15, Not implemented: 4, Won't (SRS): 1 (of 160 functional requirements).
 
 | ID | Title | Priority | Status | Evidence / gap |
 |---|---|---|---|---|
@@ -116,7 +116,7 @@ Summary: Implemented: 139, Partial: 16, Not implemented: 4, Won't (SRS): 1 (of 1
 | FR-INV-008 | Disposal approval | Must | Implemented | services/items, services/forfeiture |
 | FR-INV-009 | Item sale and disposal records | Must | Implemented | forfeiture.record_disposal (min price, proceeds via session, surplus/deficit snapshot, PENDING_POLICY flag); test_workflow6 |
 | FR-INV-010 | Disposition traceability | Must | Implemented | services/items, services/forfeiture |
-| FR-CSH-001 | Open cashier session | Must | Partial | One open session per cashier/drawer (partial unique indexes), denomination count. Second-user confirmation of the opening float and automatic comparison to previous closing not implemented. |
+| FR-CSH-001 | Open cashier session | Must | Implemented | One open or pending session per cashier/drawer, denomination count. Float compared with the drawer's last accepted closing count (PREVIOUS_CLOSING) or a second user's count (`cash.opening_confirmation_required`); a difference above `cash.difference_tolerance`, or source OTHER (note required), puts the session in PENDING_OPENING until a manager approves (reject → CANCELLED). Cashier can cancel a pending opening. `test_opening_float.py`. |
 | FR-CSH-002 | Opening balance | Must | Implemented | services/cash |
 | FR-CSH-003 | Cash receipts | Must | Implemented | services/cash |
 | FR-CSH-004 | Loan disbursements and cash disbursements | Must | Implemented | services/cash |
