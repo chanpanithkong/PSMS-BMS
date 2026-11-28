@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Alert, Badge, Checkbox, Dialog, DialogContent, Input, Label, Textarea } from "@/components/ui/primitives";
 import { DataTable, Field, PageHeader, StatusBadge, useApi } from "@/components/common";
 
-interface U { id: string; username: string; display_name: string; email: string | null; status: string; roles: string[]; locked: boolean; last_login_at: string | null; must_change_password: boolean; row_version: number }
+interface U { id: string; username: string; display_name: string; email: string | null; status: string; roles: string[]; locked: boolean; last_login_at: string | null; must_change_password: boolean; mfa_enabled: boolean; row_version: number }
 interface Role { id: string; code: string; name: string }
 
 export default function Users() {
@@ -17,20 +17,21 @@ export default function Users() {
   const { data: roles } = useApi<Role[]>("/roles");
   const [tick, setTick] = useState(0);
   const [edit, setEdit] = useState<(Partial<U> & { temporary_password?: string; reason?: string }) | null>(null);
-  const [action, setAction] = useState<{ u: U; kind: "status" | "reset" | "unlock" } | null>(null);
+  const [action, setAction] = useState<{ u: U; kind: "status" | "reset" | "unlock" | "mfa" } | null>(null);
   const [reason, setReason] = useState("");
   const [pw, setPw] = useState("");
   const refresh = () => setTick((t) => t + 1);
   const cols: ColumnDef<U, unknown>[] = [
     { header: "Username", accessorKey: "username" }, { header: "Name", accessorKey: "display_name" },
     { header: "Roles", cell: ({ row }) => <span className="flex flex-wrap gap-1">{row.original.roles.map((r) => <Badge key={r} tone="outline">{r}</Badge>)}</span> },
-    { header: "Status", cell: ({ row }) => <span className="flex gap-1"><StatusBadge status={row.original.status} />{row.original.locked && <StatusBadge status="LOCKED" />}{row.original.must_change_password && <Badge tone="warning">Temp password</Badge>}</span> },
+    { header: "Status", cell: ({ row }) => <span className="flex gap-1"><StatusBadge status={row.original.status} />{row.original.locked && <StatusBadge status="LOCKED" />}{row.original.must_change_password && <Badge tone="warning">Temp password</Badge>}{row.original.mfa_enabled && <Badge tone="success">2-step</Badge>}</span> },
     { header: "Last sign-in", cell: ({ row }) => row.original.last_login_at ? new Date(row.original.last_login_at).toLocaleString() : "—" },
     { header: "", id: "a", cell: ({ row }) => can("user.manage") && row.original.id !== me?.id && <div className="flex gap-1">
       <Button size="sm" variant="ghost" onClick={() => setEdit({ ...row.original })}>Edit</Button>
       <Button size="sm" variant="ghost" onClick={() => { setReason(""); setAction({ u: row.original, kind: "status" }); }}>{row.original.status === "ACTIVE" ? "Deactivate" : "Activate"}</Button>
       <Button size="sm" variant="ghost" onClick={() => { setReason(""); setPw(""); setAction({ u: row.original, kind: "reset" }); }}>Reset password</Button>
-      {row.original.locked && <Button size="sm" variant="ghost" onClick={() => { setReason(""); setAction({ u: row.original, kind: "unlock" }); }}>Unlock</Button>}</div> },
+      {row.original.locked && <Button size="sm" variant="ghost" onClick={() => { setReason(""); setAction({ u: row.original, kind: "unlock" }); }}>Unlock</Button>}
+      {row.original.mfa_enabled && <Button size="sm" variant="ghost" onClick={() => { setReason(""); setAction({ u: row.original, kind: "mfa" }); }}>Reset 2-step</Button>}</div> },
   ];
   const save = async () => {
     try {
@@ -45,6 +46,7 @@ export default function Users() {
       if (action.kind === "status") await api.post(`/users/${action.u.id}/status`, { status: action.u.status === "ACTIVE" ? "INACTIVE" : "ACTIVE", reason });
       if (action.kind === "reset") await api.post(`/users/${action.u.id}/reset-password`, { temporary_password: pw, reason });
       if (action.kind === "unlock") await api.post(`/users/${action.u.id}/unlock`, { reason });
+      if (action.kind === "mfa") await api.post(`/users/${action.u.id}/mfa/reset`, { reason });
       toast.success("Done"); setAction(null); refresh();
     } catch (e) { toast.error(errorMessage(e)); }
   };
@@ -66,9 +68,10 @@ export default function Users() {
         <Field label="Reason" hint="Required for role changes and sensitive grants"><Textarea rows={2} value={edit?.reason ?? ""} onChange={(e) => setEdit({ ...edit, reason: e.target.value })} /></Field>
         <div className="flex justify-end"><Button onClick={save}>Save</Button></div>
       </DialogContent></Dialog>
-      <Dialog open={!!action} onOpenChange={(o) => !o && setAction(null)}><DialogContent title={action ? `${{ status: action.u.status === "ACTIVE" ? "Deactivate" : "Activate", reset: "Reset password for", unlock: "Unlock" }[action.kind]} ${action.u.username}` : ""}>
+      <Dialog open={!!action} onOpenChange={(o) => !o && setAction(null)}><DialogContent title={action ? `${{ status: action.u.status === "ACTIVE" ? "Deactivate" : "Activate", reset: "Reset password for", unlock: "Unlock", mfa: "Reset two-step sign-in for" }[action.kind]} ${action.u.username}` : ""}>
         {action?.kind === "reset" && <><Alert tone="info">All of the user&apos;s sessions are revoked; they must change the temporary password at next sign-in.</Alert>
           <Field label="Temporary password" required><Input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field></>}
+        {action?.kind === "mfa" && <Alert tone="info">Use when the user has lost their authenticator. Two-step sign-in is cleared and all of their sessions end; if their role requires it they set it up again at next sign-in.</Alert>}
         <Field label="Reason" required><Input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
         <div className="flex justify-end"><Button disabled={reason.length < 3 || (action?.kind === "reset" && pw.length < 12)} onClick={doAction}>Confirm</Button></div>
       </DialogContent></Dialog>

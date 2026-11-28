@@ -84,6 +84,7 @@ def _user(db: Session, u: User) -> dict:
     return row(u, ["id", "username", "display_name", "email", "status", "must_change_password", "last_login_at",
                    "created_at", "row_version", "branch_id"],
                roles=auth_svc.user_roles(db, u.id), locked=bool(u.locked_until and u.locked_until > now),
+               mfa_enabled=u.mfa_secret_enc is not None,
                locked_until=u.locked_until)
 
 
@@ -353,6 +354,18 @@ def admin_revoke_user_sessions(user_id: uuid.UUID, body: AdminRevokeIn, request:
     n = auth_svc.revoke_all(db, u.id, "ADMIN_REVOKED", except_id=request.state.session_id)
     audit(db, actor, "auth.session_revoke_all", entity_type="user", entity_id=u.id, reason=body.reason, after={"sessions": n})
     return {"revoked": n}
+
+
+@router.post("/users/{user_id}/mfa/reset", tags=["Users"])
+def admin_reset_mfa(user_id: uuid.UUID, body: AdminRevokeIn, actor: Actor = Depends(require("user.manage")),
+                    db: Session = Depends(get_db, scope="function")):
+    """FR-AUTH-010: lost authenticator — clear two-step sign-in and sign the user out everywhere."""
+    from app.services import mfa
+    u = db.get(User, user_id)
+    if u is None or u.branch_id not in actor.branch_ids:
+        raise not_found("User")
+    mfa.admin_reset(db, actor, u, body.reason)
+    return {"mfa_enabled": False}
 
 
 # ------------------------------------------------------------------------------------------------ branch profile

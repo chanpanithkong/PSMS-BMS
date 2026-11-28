@@ -1,5 +1,5 @@
 """Authentication, RBAC, branches and approvals (SRS §8.3–8.4)."""
-from sqlalchemy import BigInteger, Boolean, Index, PrimaryKeyConstraint, UniqueConstraint, text
+from sqlalchemy import BigInteger, Boolean, Index, LargeBinary, PrimaryKeyConstraint, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import INET
 
 from app.core.db import Base, CreatedMixin, IdMixin
@@ -39,6 +39,12 @@ class User(IdMixin, CreatedMixin, Base):
     preferred_language: Mapped[str] = mapped_column(String(2), default="en")
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # FR-AUTH-010: TOTP secret (encrypted), enrolment in progress, last accepted step, hashed recovery codes
+    mfa_secret_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
+    mfa_pending_secret_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
+    mfa_enabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    mfa_last_step: Mapped[int | None] = mapped_column(BigInteger)
+    mfa_recovery_hashes: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
     created_by: Mapped[uuid.UUID | None] = uuid_fk("users.id", nullable=True)
     row_version: Mapped[int] = mapped_column(Integer, default=1)
     __table_args__ = (

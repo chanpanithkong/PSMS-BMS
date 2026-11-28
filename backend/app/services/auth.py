@@ -41,6 +41,54 @@ def _anon(ip, ua, request_id, username=None) -> Actor:
 
 
 def login(db: Session, username: str, password: str, ip: str | None, ua: str | None, request_id: str | None):
+    """Password step. Returns (user, token, csrf) for a session, or (user, None, challenge) when a second factor is
+    needed (FR-AUTH-010)."""
+    from app.services import mfa
+    user, anon = _check_password(db, username, password, ip, ua, request_id)
+    if mfa.enabled(user) or mfa.required_for(db, user):
+        audit(db, anon, "auth.login.password_ok", entity_type="user", entity_id=user.id,
+              after={"second_factor": "VERIFY" if mfa.enabled(user) else "ENROL"})
+        return user, None, mfa.issue_challenge(user)
+    token, csrf = open_session(db, user, anon, ip, ua)
+    return user, token, csrf
+
+
+def open_session(db: Session, user: User, anon: Actor, ip: str | None, ua: str | None, method: str = "PASSWORD"):
+    s = get_settings()
+    now = datetime.now(timezone.utc)
+    user.failed_logins, user.locked_until, user.last_login_at = 0, None, now
+    token, csrf = new_token(), new_token()
+    sess = AuthSession(user_id=user.id, token_hash=token_hash(token), csrf_token=csrf, last_seen_at=now,
+                       expires_at=now + timedelta(hours=s.session_absolute_hours), ip=ip, user_agent=(ua or "")[:300])
+    db.add(sess)
+    db.flush()
+    audit(db, anon, "auth.login", entity_type="user", entity_id=user.id, after={"session_id": str(sess.id), "method": method})
+    return token, csrf
+
+
+def login_second_factor(db: Session, challenge: str, code: str | None, recovery_code: str | None, ip, ua, request_id):
+    """Second step: a valid code (or, for a required user not yet enrolled, the enrolment code) opens the session."""
+    from app.services import mfa
+    user = mfa.read_challenge(db, challenge)
+    check_rate(ip, "mfa:" + user.username)
+    anon = _anon(ip, ua, request_id, user.username)
+    anon.user_id, anon.branch_id = user.id, user.branch_id
+    now = datetime.now(timezone.utc)
+    if user.status != "ACTIVE" or (user.locked_until and user.locked_until > now):
+        raise ApiError(401, "ACCOUNT_LOCKED", "Account is locked or inactive")
+    recovery = None
+    if mfa.enabled(user):
+        method = mfa.check_code(db, user, code, recovery_code, anon)
+    else:
+        if not code:
+            raise ApiError(422, "VALIDATION_ERROR", "Enter the 6-digit code from your authenticator app")
+        recovery = mfa.finish_enrolment(db, anon, user, code)
+        method = "TOTP_ENROLMENT"
+    token, csrf = open_session(db, user, anon, ip, ua, method)
+    return user, token, csrf, recovery
+
+
+def _check_password(db: Session, username: str, password: str, ip, ua, request_id):
     check_rate(ip, username)
     s = get_settings()
     now = datetime.now(timezone.utc)
@@ -71,14 +119,7 @@ def login(db: Session, username: str, password: str, ip: str | None, ua: str | N
         audit(db, anon, "auth.login.inactive", entity_type="user", entity_id=user.id, outcome="DENIED")
         db.commit()
         raise generic
-    user.failed_logins, user.locked_until, user.last_login_at = 0, None, now
-    token, csrf = new_token(), new_token()
-    sess = AuthSession(user_id=user.id, token_hash=token_hash(token), csrf_token=csrf, last_seen_at=now,
-                       expires_at=now + timedelta(hours=s.session_absolute_hours), ip=ip, user_agent=(ua or "")[:300])
-    db.add(sess)
-    db.flush()
-    audit(db, anon, "auth.login", entity_type="user", entity_id=user.id, after={"session_id": str(sess.id)})
-    return user, token, csrf
+    return user, anon
 
 
 def logout(db: Session, actor: Actor, session_id: uuid.UUID) -> None:

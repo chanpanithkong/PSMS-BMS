@@ -11,6 +11,7 @@ from app.core.config import get_settings
 from app.core.context import Actor
 from app.core.db import get_db
 from app.core.deps import CSRF_COOKIE, SESSION_COOKIE, authenticated, client_ip, load_permissions, public
+from app.core.errors import ApiError
 from app.models.auth import AuthSession, Branch, User
 from app.services import auth as svc
 
@@ -51,10 +52,81 @@ def _set_cookies(response: Response, token: str, csrf: str):
 
 @router.post("/login", dependencies=[Depends(public)])
 def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db, scope="function")):
+    """Password step. With two-step sign-in (FR-AUTH-010) no session is created: the response carries a challenge
+    for /auth/login/mfa, plus the authenticator setup key when the user must enrol first."""
+    from app.services import mfa
     user, token, csrf = svc.login(db, body.username, body.password, client_ip(request),
                                   request.headers.get("user-agent"), getattr(request.state, "request_id", None))
+    if token is None:
+        if mfa.enabled(user):
+            return {"mfa_required": True, "challenge": csrf}
+        anon = Actor(user_id=user.id, username=user.username, branch_id=user.branch_id, roles=[], ip=client_ip(request))
+        return {"mfa_enrolment_required": True, "challenge": csrf, "setup": mfa.start_enrolment(db, anon, user)}
     _set_cookies(response, token, csrf)
     return _me(db, user)
+
+
+class MfaLoginIn(Strict):
+    challenge: str = Field(min_length=10, max_length=400)
+    code: str | None = Field(default=None, max_length=12)
+    recovery_code: str | None = Field(default=None, max_length=20)
+
+
+@router.post("/login/mfa", dependencies=[Depends(public)])
+def login_mfa(body: MfaLoginIn, request: Request, response: Response, db: Session = Depends(get_db, scope="function")):
+    user, token, csrf, recovery = svc.login_second_factor(db, body.challenge, body.code, body.recovery_code,
+                                                          client_ip(request), request.headers.get("user-agent"),
+                                                          getattr(request.state, "request_id", None))
+    _set_cookies(response, token, csrf)
+    return {**_me(db, user), **({"recovery_codes": recovery} if recovery else {})}
+
+
+class MfaCodeIn(Strict):
+    code: str = Field(min_length=6, max_length=12)
+
+
+class MfaDisableIn(Strict):
+    password: str = Field(min_length=1, max_length=256)
+    code: str = Field(min_length=6, max_length=12)
+
+
+@router.get("/mfa")
+def mfa_status(actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
+    from app.services import mfa
+    u = db.get(User, actor.user_id)
+    return {"enabled": mfa.enabled(u), "enabled_at": u.mfa_enabled_at, "required": mfa.required_for(db, u),
+            "recovery_codes_left": len(u.mfa_recovery_hashes or []), "setup_in_progress": u.mfa_pending_secret_enc is not None}
+
+
+@router.post("/mfa/setup")
+def mfa_setup(actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
+    from app.services import mfa
+    u = db.get(User, actor.user_id)
+    if mfa.enabled(u):
+        raise ApiError(409, "INVALID_STATE", "Two-step sign-in is already enabled")
+    return mfa.start_enrolment(db, actor, u)
+
+
+@router.post("/mfa/enable")
+def mfa_enable(body: MfaCodeIn, request: Request, actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
+    from app.services import mfa
+    u = db.get(User, actor.user_id)
+    codes = mfa.finish_enrolment(db, actor, u, body.code)
+    svc.revoke_all(db, u.id, "MFA_ENABLED", except_id=request.state.session_id)    # other sessions predate MFA
+    return {"recovery_codes": codes}
+
+
+@router.post("/mfa/recovery-codes")
+def mfa_recovery(body: MfaCodeIn, actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
+    from app.services import mfa
+    return {"recovery_codes": mfa.regenerate_recovery(db, actor, db.get(User, actor.user_id), body.code)}
+
+
+@router.post("/mfa/disable", status_code=204)
+def mfa_disable(body: MfaDisableIn, actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
+    from app.services import mfa
+    mfa.disable(db, actor, db.get(User, actor.user_id), body.password, body.code)
+    return Response(status_code=204)
 
 
 @router.post("/logout", status_code=204)

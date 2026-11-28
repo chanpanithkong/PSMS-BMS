@@ -10,7 +10,7 @@ const en = {
   "nav.inventory": "Inventory", "nav.forfeiture": "Forfeiture & disposal", "nav.cashier": "Cashier", "nav.reports": "Reports",
   "nav.approvals": "Approvals", "nav.documents": "Documents", "nav.notifications": "Notifications", "nav.audit": "Audit log",
   "nav.settings": "Settings", "common.search": "Search ticket, contract, customer, phone, item, serial…",
-  "common.signOut": "Sign out", "common.changePassword": "Change password", "common.sessions": "Active sessions", "common.businessDate": "Business date",
+  "common.signOut": "Sign out", "common.changePassword": "Change password", "common.sessions": "Sign-in security", "common.businessDate": "Business date",
 };
 
 const km: Partial<typeof en> = {};

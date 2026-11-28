@@ -2,7 +2,7 @@
 
 Status: **Implemented** = behaviour present in the backend service and API (and UI where applicable); where the evidence names a test, it is covered by an automated test — otherwise it is implemented but not separately tested; **Partial** = implemented with the stated gap; **Not implemented** = absent. Evidence names the module or test. Business policies remain configurable and unapproved — see OPEN_BUSINESS_DECISIONS.md.
 
-Summary: Implemented: 149, Partial: 6, Not implemented: 4, Won't (SRS): 1 (of 160 functional requirements).
+Summary: Implemented: 150, Partial: 6, Not implemented: 3, Won't (SRS): 1 (of 160 functional requirements).
 
 | ID | Title | Priority | Status | Evidence / gap |
 |---|---|---|---|---|
@@ -15,7 +15,7 @@ Summary: Implemented: 149, Partial: 6, Not implemented: 4, Won't (SRS): 1 (of 16
 | FR-AUTH-007 | Session security | Must | Implemented | HttpOnly SameSite cookies, Secure flag via SECURE_COOKIES, idle (15 min) and absolute (10 h) timeout, CSRF double-submit (test_csrf_required). Active sessions page: users see their live sessions (this device marked) and end others; administrators (user.manage) see every live session in the branch, end one or sign a user out everywhere, with a reason, audited; ended sessions stop working at once (`test_sessions.py`). Deliberate design deviation: server-side opaque sessions instead of access/refresh token rotation — revocation is immediate and no token can outlive it (see SECURITY.md). |
 | FR-AUTH-008 | Login throttling and lockout | Must | Implemented | auth.check_rate + lockout after 5 failures; test_lockout_after_five_failures, test_login_rate_limit_per_user |
 | FR-AUTH-009 | Password policy | Must | Implemented | security.password_problems (length 12, deny-list), Argon2id |
-| FR-AUTH-010 | Multi-factor authentication | Should | Not implemented | MFA (TOTP) not implemented. |
+| FR-AUTH-010 | Multi-factor authentication | Should | Implemented | TOTP (RFC 6238, verified against the RFC test vector) with any authenticator app; secret encrypted at rest; codes single-use with ±30 s drift. `auth.mfa_required_roles` makes it mandatory per role: the password step returns only a signed, single-use challenge, and a required user not yet enrolled sets it up inside that step, so no session exists without a valid code (AC1). Ten recovery codes, single-use, stored only as keyed hashes (AC2). Bad codes count toward lockout. Users turn it on/off (off needs password + code, refused when required) and replace recovery codes; administrators reset a lost authenticator (signs the user out everywhere, not self). `test_mfa.py`. |
 | FR-AUTH-011 | Branch-level access | Must | Implemented | branch_id on all operational records; every query filtered by actor.branch_ids. `test_branch_isolation.py` creates a second branch and calls every GET endpoint with branch A ids as a branch B owner (none reveal branch A data), and refuses writes on branch A records. It found the audit log unscoped — fixed (branch-less entries visible to SYSADMIN and AUDITOR only). Single-branch release: no branch management screen. |
 | FR-AUTH-012 | Transaction approval workflow | Must | Implemented | services/approvals (permission, band, BR-AUT-002 exclusions, execute in same transaction); test_self_approval_blocked, workflow tests |
 | FR-AUTH-013 | Audit logging of access events | Must | Implemented | audit of login/logout/failures/lockout/password/role changes; denied sensitive operations audited in deps.require |

@@ -191,6 +191,11 @@ CATALOGUE: dict[str, SettingDef] = {d.key: d for d in [
     SettingDef("business.timezone", "TECHNICAL", "Shop time zone", "Determines the business date.", _tz,
                "Asia/Phnom_Penh", "SRS AS-09 proposed default — confirm with technical administrator", "AS-09",
                "Technical administrator"),
+    SettingDef("auth.mfa_required_roles", "TECHNICAL", "Roles that must use two-step sign-in",
+               "Users holding any of these roles must sign in with an authenticator code; those not yet enrolled set "
+               "it up during sign-in. Example: [\"OWNER\", \"MANAGER\", \"SYSADMIN\", \"ACCOUNTANT\"].",
+               _str_list, [], "Optional for everyone until the business owner decides", "FR-AUTH-010",
+               "Business Owner, Technical administrator"),
     SettingDef("business.date_cutoff", "TECHNICAL", "Business-date cut-off time",
                "Postings at or after this local time count for the next business date (HH:MM, 12:00 or later). "
                "Cashiers should close sessions before the cut-off.", _cutoff, None, None, "FR-CFG-007",

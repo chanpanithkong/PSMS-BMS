@@ -1,12 +1,13 @@
 "use client";
 import { useState } from "react";
-import { LogOut, MonitorSmartphone } from "lucide-react";
+import { LogOut, MonitorSmartphone, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { Button } from "@/components/ui/button";
-import { Badge, Card, TBody, TD, TH, THead, TR, Table } from "@/components/ui/primitives";
-import { EmptyState, ErrorState, PageHeader, ReasonDialog, Section, useApi } from "@/components/common";
+import { Alert, Badge, Card, Dialog, DialogContent, Input, TBody, TD, TH, THead, TR, Table } from "@/components/ui/primitives";
+import { EmptyState, ErrorState, Field, PageHeader, ReasonDialog, Section, useApi } from "@/components/common";
+import { CodeInput, type MfaSetup, RecoveryCodes, SetupKey } from "@/components/mfa";
 
 interface Sess { id: string; created_at: string; last_seen_at: string; expires_at: string; ip: string | null; user_agent: string | null; is_current: boolean;
   user?: { id: string; username: string; name: string } }
@@ -31,6 +32,46 @@ function SessionsTable({ rows, showUser, onRevoke, onRevokeUser }: { rows: Sess[
         {onRevokeUser && s.user && <Button size="sm" variant="ghost" onClick={() => onRevokeUser(s)}>Sign out everywhere</Button>}</TD></TR>)}</TBody></Table>;
 }
 
+interface MfaStatus { enabled: boolean; enabled_at: string | null; required: boolean; recovery_codes_left: number }
+
+/** FR-AUTH-010: turn two-step sign-in on or off and replace recovery codes. */
+function TwoStep() {
+  const { data: st, reload } = useApi<MfaStatus>("/auth/mfa");
+  const [mode, setMode] = useState<"setup" | "codes" | "disable" | null>(null);
+  const [setup, setSetup] = useState<MfaSetup | null>(null);
+  const [code, setCode] = useState("");
+  const [pw, setPw] = useState("");
+  const [codes, setCodes] = useState<string[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!st) return null;
+  const close = () => { setMode(null); setSetup(null); setCode(""); setPw(""); setCodes(null); reload(); };
+  const run = async (fn: () => Promise<void>) => { setBusy(true); try { await fn(); } catch (e) { toast.error(errorMessage(e)); setCode(""); } finally { setBusy(false); } };
+  const confirm = () => run(async () => {
+    if (mode === "setup") { setCodes((await api.post<{ recovery_codes: string[] }>("/auth/mfa/enable", { code })).recovery_codes); toast.success("Two-step sign-in is on; your other sessions were signed out"); }
+    else if (mode === "codes") setCodes((await api.post<{ recovery_codes: string[] }>("/auth/mfa/recovery-codes", { code })).recovery_codes);
+    else { await api.post("/auth/mfa/disable", { password: pw, code }); toast.success("Two-step sign-in is off"); close(); }
+  });
+  return (
+    <Section title="Two-step sign-in" description="An authenticator code is asked for after your password." actions={<ShieldCheck className="size-4 text-muted-foreground" />}>
+      {st.enabled ? <div className="flex flex-wrap items-center gap-3 text-sm">
+        <Badge tone="success">On</Badge><span className="text-muted-foreground">since {st.enabled_at && new Date(st.enabled_at).toLocaleDateString()} · {st.recovery_codes_left} recovery codes left</span>
+        {st.required && <Badge tone="outline">Required for your role</Badge>}
+        <span className="ml-auto flex gap-2"><Button size="sm" variant="outline" onClick={() => setMode("codes")}>New recovery codes</Button>
+          {!st.required && <Button size="sm" variant="ghost" onClick={() => setMode("disable")}>Turn off</Button>}</span></div>
+        : <div className="flex flex-wrap items-center gap-3 text-sm"><Badge tone="outline">Off</Badge><span className="text-muted-foreground">Recommended for owners, managers, accountants and administrators.</span>
+          <Button size="sm" className="ml-auto" disabled={busy} onClick={() => run(async () => { setSetup(await api.post<MfaSetup>("/auth/mfa/setup")); setMode("setup"); })}>Turn on</Button></div>}
+      <Dialog open={!!mode} onOpenChange={(o) => !o && !busy && close()}><DialogContent title={mode === "setup" ? "Turn on two-step sign-in" : mode === "codes" ? "New recovery codes" : "Turn off two-step sign-in"}>
+        {codes ? <RecoveryCodes codes={codes} onDone={close} /> : <div className="space-y-3">
+          {mode === "setup" && setup && <SetupKey setup={setup} />}
+          {mode === "codes" && <Alert tone="info">Your old recovery codes stop working.</Alert>}
+          {mode === "disable" && <Field label="Password"><Input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>}
+          <CodeInput value={code} onChange={setCode} autoFocus={mode !== "disable"} />
+          <div className="flex justify-end"><Button disabled={busy || code.length !== 6 || (mode === "disable" && !pw)} onClick={confirm}>{mode === "disable" ? "Turn off" : "Confirm"}</Button></div></div>}
+      </DialogContent></Dialog>
+    </Section>
+  );
+}
+
 export default function Sessions() {
   const { can } = useSession();
   const admin = can("user.manage");
@@ -50,8 +91,9 @@ export default function Sessions() {
   };
   return (
     <>
-      <PageHeader title="Active sessions" crumbs={[{ label: "Account" }, { label: "Active sessions" }]}
+      <PageHeader title="Sign-in security" crumbs={[{ label: "Account" }, { label: "Sign-in security" }]}
         description="Sessions end after 15 minutes without activity or 10 hours after sign-in. Ending a session signs that browser out immediately; it is recorded in the audit log." />
+      <TwoStep />
       <Section title="Your sessions" description="If you see a device you do not recognise, end it and change your password.">
         <Card className="overflow-hidden"><SessionsTable rows={mine.data ?? []} onRevoke={(s) => setTarget({ kind: "mine", s })} /></Card>
       </Section>

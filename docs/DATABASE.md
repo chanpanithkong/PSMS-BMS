@@ -7,7 +7,7 @@ currency minor unit), rates `NUMERIC(12,8)`, enumerations as text with CHECK con
 
 | Group | Tables |
 |---|---|
-| Auth & approvals | branches, users, roles, permissions, user_roles, role_permissions (amount bands), auth_sessions, approval_requests (required_approvals), approval_decisions (one immutable row per approval — migration 0004), audit_logs |
+| Auth & approvals | branches, users (MFA columns — migration 0006), roles, permissions, user_roles, role_permissions (amount bands), auth_sessions, approval_requests (required_approvals), approval_decisions (one immutable row per approval — migration 0004), audit_logs |
 | Configuration | settings (versioned, approval-linked), numbering_sequences, holidays, loan_products (code+version), product_fees, item_categories (JSON attribute schema), storage_locations, cash_drawers, document_templates (logo_file_id — migration 0005) |
 | Customers | customers, customer_identifications (encrypted number, keyed hash, last4), customer_contacts, customer_documents, contact_logs, stored_files |
 | Items & custody | pawn_items, item_appraisals, item_photos, item_movements, item_incidents, stock_counts, stock_count_lines |
