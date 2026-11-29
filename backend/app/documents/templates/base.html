@@ -5,9 +5,10 @@
 <title>{{ title }}</title>
 <style>
   @page { size: {{ page_size or "A4" }}; margin: 14mm 12mm 16mm 12mm;
-    @bottom-left { content: "{{ document_number }} · {{ generated_at }}"; font-size: 7pt; color: #666; }
-    @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 7pt; color: #666; } }
+    @bottom-left { content: "{{ document_number }} · {{ generated_at }}"; font-size: 7pt; color: #666; font-family: "Noto Sans", "Noto Sans Khmer", sans-serif; }
+    @bottom-right { content: "{{ L.page }}" counter(page) "{{ L.of }}" counter(pages); font-size: 7pt; color: #666; font-family: "Noto Sans", "Noto Sans Khmer", sans-serif; } }
   body { font-family: "Noto Sans", "Noto Sans Khmer", "DejaVu Sans", sans-serif; font-size: 9.5pt; color: #111; }
+  html[lang="km"] body { font-family: "Noto Sans Khmer", "Noto Sans", "DejaVu Sans", sans-serif; line-height: 1.55; }
   h1 { font-size: 15pt; margin: 0 0 2mm; } h2 { font-size: 11pt; margin: 5mm 0 2mm; border-bottom: 1px solid #ccc; padding-bottom: 1mm; }
   .head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #111; padding-bottom: 3mm; margin-bottom: 3mm; }
   .shop { font-size: 8.5pt; color: #333; } .meta { text-align: right; font-size: 8.5pt; }
@@ -25,14 +26,14 @@
 </style>
 </head>
 <body>
-{% if stamp %}<div class="stamp">{{ stamp }}</div>{% endif %}
+{% if stamp %}<div class="stamp">{{ stamp_text or stamp }}</div>{% endif %}
 <div class="head">
   <div class="brand">{% if logo %}<img class="logo" src="{{ logo }}" alt="">{% endif %}<div><h1>{{ title }}</h1><div class="shop">{{ branch.name }}{% if branch.address %} · {{ branch.address }}{% endif %}{% if branch.phone %} · {{ branch.phone }}{% endif %}</div></div></div>
-  <div class="meta">No. <b>{{ document_number }}</b><br>{{ generated_at }}<br>Template {{ template_version }} ({{ language }})</div>
+  <div class="meta">{{ L["No."] }} <b>{{ document_number }}</b><br>{{ generated_at }}<br>{{ L.Template }} {{ template_version }} ({{ language }})</div>
 </div>
-{% if illustrative %}<div class="illustrative">ILLUSTRATIVE PRODUCT — terms have not been approved by the business owner. Not for operational use.</div>{% endif %}
+{% if illustrative %}<div class="illustrative">{{ L["ILLUSTRATIVE PRODUCT — terms have not been approved by the business owner. Not for operational use."] }}</div>{% endif %}
 {% block body %}{% endblock %}
-{% if legal_text %}<h2>Terms</h2><p class="legal-src">Owner-supplied terms · {{ doc_type }} template version {{ template_version }} ({{ language }})</p><div class="legal">{{ legal_text }}</div>{% endif %}
+{% if legal_text %}<h2>{{ L.Terms }}</h2><p class="legal-src">{{ L.owner_terms }}</p><div class="legal">{{ legal_text }}</div>{% endif %}
 {% if footer_text %}<p class="note">{{ footer_text }}</p>{% endif %}
 </body>
 </html>

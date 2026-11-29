@@ -82,6 +82,15 @@ def process_jobs(max_jobs: int = 20) -> int:
     return done
 
 
+def send_messages() -> int:
+    """Outgoing email/SMS (FR-DOC-009): sent outside the posting transaction; retried with back-off."""
+    from app.services import messaging
+    with SessionLocal() as db:
+        n = messaging.deliver_pending(db)
+        db.commit()
+        return n
+
+
 def purge_exports() -> None:
     from app.reports import background
     with SessionLocal() as db:
@@ -111,6 +120,7 @@ def main():
     while not _stop:
         try:
             process_jobs()
+            send_messages()
             if time.monotonic() - last_eval > 300:
                 daily_evaluation()
                 purge_exports()

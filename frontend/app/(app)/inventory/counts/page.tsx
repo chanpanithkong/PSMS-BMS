@@ -1,4 +1,6 @@
 "use client";
+import { t as tr } from "@/lib/i18n";
+import { label } from "@/lib/utils";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -14,7 +16,7 @@ interface C { id: string; count_number: string; scope: string; status: string; e
 const cols: ColumnDef<C, unknown>[] = [
   { header: "Count", accessorKey: "count_number" }, { header: "Scope", accessorKey: "scope" }, { header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status} /> },
   { header: "Expected", accessorKey: "expected" },
-  { header: "Variances", cell: ({ row }) => row.original.variance_summary ? ["FOUND", "MISSING", "WRONG_LOCATION", "UNEXPECTED"].map((k) => `${k.toLowerCase().replace("_", " ")} ${row.original.variance_summary?.[k] ?? 0}`).join(" · ") : "—" },
+  { header: "Variances", cell: ({ row }) => row.original.variance_summary ? ["FOUND", "MISSING", "WRONG_LOCATION", "UNEXPECTED"].map((k) => `${tr(label(k))} ${row.original.variance_summary?.[k] ?? 0}`).join(" · ") : "—" },
   { header: "Opened", cell: ({ row }) => row.original.created_at.slice(0, 10) },
 ];
 
@@ -27,15 +29,15 @@ export default function Counts() {
   const [loc, setLoc] = useState("");
   return (
     <>
-      <PageHeader title="Stock counts" crumbs={[{ label: "Inventory" }, { label: "Stock counts" }]} description="Count by location or in full. Variances are reported; closing requires manager sign-off and creates incidents. Custody is never changed automatically."
-        actions={can("custody.count") && <Button onClick={() => setOpen(true)}><Plus /> Start count</Button>} />
+      <PageHeader title={tr("Stock counts")} crumbs={[{ label: "Inventory" }, { label: "Stock counts" }]} description={tr("Count by location or in full. Variances are reported; closing requires manager sign-off and creates incidents. Custody is never changed automatically.")}
+        actions={can("custody.count") && <Button onClick={() => setOpen(true)}><Plus /> {tr("Start count")}</Button>} />
       <DataTable<C> path="/stock-counts" columns={cols} rowHref={(r) => `/inventory/counts/${r.id}`} />
-      <Dialog open={open} onOpenChange={setOpen}><DialogContent title="Start stock count">
-        <Field label="Scope"><NativeSelect value={scope} onChange={(e) => setScope(e.target.value)}><option value="ALL">All locations</option><option value="LOCATION">One location</option></NativeSelect></Field>
-        {scope === "LOCATION" && <Field label="Location"><NativeSelect value={loc} onChange={(e) => setLoc(e.target.value)}><option value="">Choose…</option>{locs?.map((l) => <option key={l.id} value={l.id}>{l.code} · {l.name}</option>)}</NativeSelect></Field>}
+      <Dialog open={open} onOpenChange={setOpen}><DialogContent title={tr("Start stock count")}>
+        <Field label={tr("Scope")}><NativeSelect value={scope} onChange={(e) => setScope(e.target.value)}><option value="ALL">{tr("All locations")}</option><option value="LOCATION">{tr("One location")}</option></NativeSelect></Field>
+        {scope === "LOCATION" && <Field label={tr("Location")}><NativeSelect value={loc} onChange={(e) => setLoc(e.target.value)}><option value="">{tr("Choose…")}</option>{locs?.map((l) => <option key={l.id} value={l.id}>{l.code} · {l.name}</option>)}</NativeSelect></Field>}
         <div className="flex justify-end"><Button disabled={scope === "LOCATION" && !loc} onClick={async () => {
           try { const c = await api.post<{ id: string }>("/stock-counts", { scope, location_id: loc || null }); router.push(`/inventory/counts/${c.id}`); } catch (e) { toast.error(errorMessage(e)); }
-        }}>Start</Button></div>
+        }}>{tr("Start")}</Button></div>
       </DialogContent></Dialog>
     </>
   );

@@ -1,4 +1,5 @@
 "use client";
+import { t as tr } from "@/lib/i18n";
 import Link from "next/link";
 import { useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -22,19 +23,19 @@ export default function Incidents() {
     { header: "Item", cell: ({ row }) => <Link className="text-primary hover:underline" href={`/items/${row.original.item_id}`}>{row.original.item_number}</Link> },
     { header: "Type", accessorKey: "type" }, { header: "Description", cell: ({ row }) => <span className="line-clamp-2 max-w-md">{row.original.description}</span> },
     { header: "Item status", cell: ({ row }) => <StatusBadge status={row.original.item_status} /> }, { header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status} /> },
-    { header: "", id: "a", cell: ({ row }) => row.original.status === "OPEN" && can("incident.resolve") ? <Button size="sm" variant="outline" onClick={() => setRes(row.original)}>Resolve</Button> : row.original.resolution },
+    { header: "", id: "a", cell: ({ row }) => row.original.status === "OPEN" && can("incident.resolve") ? <Button size="sm" variant="outline" onClick={() => setRes(row.original)}>{tr("Resolve")}</Button> : row.original.resolution },
   ];
   return (
     <>
-      <PageHeader title="Incidents" crumbs={[{ label: "Inventory" }, { label: "Incidents" }]} description="Missing and damaged items block release, forfeiture and disposal until a manager reviews them (BR-ITM-006)." />
-      <Tabs value={status} onValueChange={setStatus} className="mb-3"><TabsList><TabsTrigger value="OPEN">Open</TabsTrigger><TabsTrigger value="RESOLVED">Resolved</TabsTrigger></TabsList></Tabs>
+      <PageHeader title={tr("Incidents")} crumbs={[{ label: "Inventory" }, { label: "Incidents" }]} description={tr("Missing and damaged items block release, forfeiture and disposal until a manager reviews them (BR-ITM-006).")} />
+      <Tabs value={status} onValueChange={setStatus} className="mb-3"><TabsList><TabsTrigger value="OPEN">{tr("Open")}</TabsTrigger><TabsTrigger value="RESOLVED">{tr("Resolved")}</TabsTrigger></TabsList></Tabs>
       <DataTable<I> path="/incidents" query={{ status }} columns={cols} refreshKey={tick} />
       <Dialog open={!!res} onOpenChange={(o) => !o && setRes(null)}><DialogContent title={`Resolve incident — ${res?.item_number}`}>
-        <Field label="Resolution"><NativeSelect value={f.resolution} onChange={(e) => setF({ ...f, resolution: e.target.value })}>
+        <Field label={tr("Resolution")}><NativeSelect value={f.resolution} onChange={(e) => setF({ ...f, resolution: e.target.value })}>
           {["FOUND", "NO_ISSUE", "DAMAGE_ACCEPTED", "COMPENSATED", "INSURANCE_CLAIM", "WRITTEN_OFF", "OTHER"].map((r) => <option key={r}>{r}</option>)}</NativeSelect></Field>
-        <Field label="Investigation and resolution notes" required><Textarea value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
+        <Field label={tr("Investigation and resolution notes")} required><Textarea value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
         <div className="flex justify-end"><Button disabled={f.notes.length < 3} onClick={async () => {
-          try { await api.post(`/incidents/${res!.id}/resolve`, f); setRes(null); setTick((t) => t + 1); toast.success("Incident resolved"); } catch (e) { toast.error(errorMessage(e)); } }}>Resolve</Button></div>
+          try { await api.post(`/incidents/${res!.id}/resolve`, f); setRes(null); setTick((t) => t + 1); toast.success("Incident resolved"); } catch (e) { toast.error(errorMessage(e)); } }}>{tr("Resolve")}</Button></div>
       </DialogContent></Dialog>
     </>
   );

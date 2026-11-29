@@ -2,14 +2,14 @@
 
 Status: **Implemented** = behaviour present in the backend service and API (and UI where applicable); where the evidence names a test, it is covered by an automated test — otherwise it is implemented but not separately tested; **Partial** = implemented with the stated gap; **Not implemented** = absent. Evidence names the module or test. Business policies remain configurable and unapproved — see OPEN_BUSINESS_DECISIONS.md.
 
-Summary: Implemented: 154, Partial: 4, Not implemented: 1, Won't (SRS): 1 (of 160 functional requirements).
+Summary: Implemented: 158, Partial: 1 (FR-INV-003, inter-branch transfers not applicable to a single branch), Not implemented: 0, Won't (SRS): 1 (of 160 functional requirements).
 
 | ID | Title | Priority | Status | Evidence / gap |
 |---|---|---|---|---|
 | FR-AUTH-001 | Login | Must | Implemented | services/auth.login; tests test_login_generic_error, test_lockout |
 | FR-AUTH-002 | Logout | Must | Implemented | auth.logout; test_logout_revokes_session |
 | FR-AUTH-003 | User management | Must | Implemented | auth.create_user/update_user/set_status/unlock; test_deactivation_revokes_sessions, test_cannot_change_own_roles_or_status |
-| FR-AUTH-004 | Password reset | Must | Partial | Administrator reset with forced change implemented (test_temporary_password_must_be_changed). Self-service email reset not implemented (no email provider). |
+| FR-AUTH-004 | Password reset | Must | Implemented | Administrator reset with forced change (test_temporary_password_must_be_changed). Self-service reset by email when email is configured: single-use, hashed link valid 30 minutes, no account enumeration, every session revoked, audited (`/auth/password-reset/*`, pages /forgot-password and /reset-password; test_messaging.py) |
 | FR-AUTH-005 | Role-based access control | Must | Implemented | core/deps.require on every route; test_every_route_has_permission_mapping |
 | FR-AUTH-006 | Permission management | Must | Implemented | auth.set_role_permissions/create_role (copy template, reason for sensitive, owner notified, sessions revoked on reduction); Settings → Roles |
 | FR-AUTH-007 | Session security | Must | Implemented | HttpOnly SameSite cookies, Secure flag via SECURE_COOKIES, idle (15 min) and absolute (10 h) timeout, CSRF double-submit (test_csrf_required). Active sessions page: users see their live sessions (this device marked) and end others; administrators (user.manage) see every live session in the branch, end one or sign a user out everywhere, with a reason, audited; ended sessions stop working at once (`test_sessions.py`). Deliberate design deviation: server-side opaque sessions instead of access/refresh token rotation — revocation is immediate and no token can outlive it (see SECURITY.md). |
@@ -99,7 +99,7 @@ Summary: Implemented: 154, Partial: 4, Not implemented: 1, Won't (SRS): 1 (of 16
 | FR-RED-009 | Release reversal | Should | Implemented | same-day RELEASE_REVERSAL approval, correction movement. Not covered by an automated test. |
 | FR-MAT-001 | Upcoming maturity list | Must | Implemented | services/collections |
 | FR-MAT-002 | Daily status evaluation | Must | Implemented | collections.daily_evaluation idempotent per date (daily_evaluations unique), worker every 5 min, manual run; conditions derived. Missed-day backfill evaluates current date only. |
-| FR-MAT-003 | Maturity notifications | Should | Partial | In-app staff notifications for maturing/overdue contracts. Customer reminders (SMS/email) not implemented. |
+| FR-MAT-003 | Maturity notifications | Should | Implemented | In-app staff tasks; customer SMS/email reminders before and at maturity per the owner-approved `notify.customer_reminders` policy, only on contacts with consent — otherwise a staff call task (AC1); queued, sent by the worker and logged on Outgoing messages (test_reminders_go_only_to_consenting_customers_and_staff_get_a_task_otherwise) |
 | FR-MAT-004 | Grace period handling | Must | Implemented | services/collections |
 | FR-MAT-005 | Overdue tracking | Must | Implemented | services/collections |
 | FR-MAT-006 | Approved overdue charges | Should | Implemented | services/collections |
@@ -151,8 +151,8 @@ Summary: Implemented: 154, Partial: 4, Not implemented: 1, Won't (SRS): 1 (of 16
 | FR-DOC-006 | Customer notices | Must | Implemented | notices generated (PDF via worker), delivery recorded; required for forfeiture |
 | FR-DOC-007 | Document register | Must | Implemented | document_records with checksum, template version, snapshot; immutable (trigger) |
 | FR-DOC-008 | In-application notifications | Must | Implemented | documents/* |
-| FR-DOC-009 | Optional email/SMS | Could | Not implemented | Email/SMS not implemented (Could). |
-| FR-DOC-010 | Khmer and Unicode support | Must | Partial | UTF-8 storage, Khmer name fields, Noto fonts (incl. Khmer) in the backend image. Khmer interface: language switch on the sign-in page and in the shell, saved per user (`PUT /auth/me/language`, audited) and per browser; Noto Sans Khmer loaded with Khmer line height; ~910 strings translated (`frontend/lib/locales/km.json`) covering sign-in, shell and navigation, shared components and statuses, dashboard, customers, items, contracts, repayments, renewals, redemption and release, cashier screens, approvals, notifications and sign-in security; untranslated text falls back to English. **Draft translation — needs review by a native-speaking business user.** Remaining: administration/settings/report screens, server messages, Khmer printed documents (labels and owner-supplied legal text) and the reference rendering test (TST-095). `test_language.py`. |
+| FR-DOC-009 | Optional email/SMS | Could | Implemented | Outbox table + worker delivery with retries; SMTP (STARTTLS/SSL) and SMS webhook adapters, file adapter for demos; "Email" action on the document register sends the PDF to a consenting email contact; log page with retry (test_messaging.py) |
+| FR-DOC-010 | Khmer and Unicode support | Must | Implemented | UTF-8, Khmer name fields, Noto Sans Khmer. Interface fully in Khmer (~1,700 strings in `lib/locales/km.json`; every screen crawled in Khmer), server messages, explanations, setting/permission descriptions and report names translated by pattern (`km-server.json`, ~870 templates); documents follow the customer's preferred language with seeded Khmer templates and Khmer headings/labels (test_khmer_documents.py). Language saved per user and browser |
 | FR-CFG-001 | Loan products and interest configuration | Must | Implemented | products service: all parameters mandatory, validation, enabled methods, max rates, owner approval; Settings → Loan products |
 | FR-CFG-002 | Fee configuration | Must | Implemented | services/settings, services/products |
 | FR-CFG-003 | Item categories and appraisal checklists | Must | Implemented | services/settings, services/products |
@@ -171,21 +171,21 @@ Summary: Implemented: 154, Partial: 4, Not implemented: 1, Won't (SRS): 1 (of 16
 
 | ID | Status | Evidence / gap |
 |---|---|---|
-| NFR-SEC-002 | Implemented | deny-by-default `require()` on all routes; route-mapping test |
+| NFR-SEC-002 | Implemented | deny-by-default `require()` on all routes; route-mapping test; role × route matrix test (`test_permission_matrix.py`) |
 | NFR-SEC-003 | Implemented | Argon2id hashes |
 | NFR-SEC-004 | Implemented | HttpOnly/SameSite cookies, Secure via SECURE_COOKIES, CSRF header |
-| NFR-SEC-005 | Not implemented | TLS terminates at an external reverse proxy (not shipped); see SECURITY.md |
-| NFR-SEC-006 | Partial | ID numbers encrypted (Fernet) with key outside DB; volume/backup encryption is an operations task |
+| NFR-SEC-005 | Implemented | Optional built-in TLS front door (`--profile tls`, `frontend/tls-proxy.mjs`): TLS 1.2+ only, modern ciphers, HSTS, HTTP→HTTPS redirect; verified TLS 1.1 refused, TLS 1.2/1.3 accepted. Database stays on the internal Docker network (not published) |
+| NFR-SEC-006 | Implemented | ID numbers and MFA secrets encrypted (Fernet, key outside DB); backups AES-256-GCM encrypted (`app.backup_crypto`, test_backup_crypto.py). Disk/volume encryption of the host remains a hosting setting (BitLocker/LUKS), see SECURITY.md |
 | NFR-SEC-007 | Implemented | Pydantic strict models (extra=forbid), decimal strings, float rejected; test_unknown_fields_rejected |
 | NFR-SEC-009 | Implemented | Login rate limit per IP+user and per IP; general API limit `API_RATE_PER_MINUTE` (default 300/min) per signed-in session or per IP when signed out, 429 with Retry-After, health checks exempt (`test_rate_limit.py`) |
 | NFR-SEC-011 | Implemented | upload size limit, magic-byte type check, random storage keys, authorised download only |
 | NFR-SEC-013 | Implemented | docs disabled in production (EXPOSE_DOCS), security headers, non-root containers, API not published |
-| NFR-FIN-001/002 | Implemented | Decimal only; E1–E18 unit tests. Property-based comparison (TST-019) not written |
+| NFR-FIN-001/002 | Implemented | Decimal only; E1–E18 unit tests; property-based invariants (TST-019, `test_engine_properties.py`) |
 | NFR-INT-003 | Implemented | immutability triggers on ledger, movements, audit, terms, documents |
 | NFR-INT-004 | Implemented | daily integrity check (allocations vs payments, negative balances, redeemed with balance, cached-field recomputation); `python -m app.integrity`; run after every backend test |
 | NFR-REL-001 | Implemented | documents generated via outbox jobs; failures retried, never roll back postings |
 | NFR-MNT-003 | Implemented | `pytest --cov=app`: 75% of backend statements overall; calculation engine 86%, ledger 100%, idempotency 97%; lowest is PDF document generation (34%, WeasyPrint only in the container) — see TESTING.md |
-| NFR-PERF-* | Not verified | no load tests run |
-| NFR-BKP-001…006 | Partial | pg_dump + file archive scripts, restore drill verified into a scratch DB; WAL/PITR, encryption and off-site copy are operations tasks |
-| NFR-PRIV-004 | Not implemented | retention/anonymisation job pending OQ-18 |
+| NFR-PERF-001…006 | Implemented | `perf/loadtest.py`, 20 concurrent users, 90 s mixed workload, 0 errors: reads/saves p95 406 ms (≤500), search p95 281 ms (≤1 s), postings p95 1.08 s (≤1.5 s), reports ≤1,000 rows p95 3.6 s (≤5 s), dashboard p95 719 ms (≤2 s, after removing N+1 queries). Daily evaluation 17.5 ms/contract → ~5.8 min for 20,000 (≤10 min, extrapolated from the demo set). Developer laptop, 2 API workers; repeat on the production server |
+| NFR-BKP-001…006 | Partial | pg_dump + file archive scripts, now encrypted (AES-256-GCM) when a backup key is set; restore decrypts; restore drill verified into a scratch DB. WAL archiving/PITR and the off-site copy are hosting tasks (BACKUP_RESTORE.md) |
+| NFR-PRIV-004 | Implemented | `privacy.retention` policy (owner-approved; off until configured, OQ-18); preview, then a DATA_RETENTION request executed only on owner approval: eligible customers (all contracts closed, no credit, no activity for N years) anonymised — names, profile, contacts, ID numbers, photos/documents (files deleted); message text cleared; financial, custody, audit records and issued documents kept; audited without personal data (test_retention.py) |
 | NFR-ACC-002 | Implemented | axe-core WCAG 2.1 A/AA scan of 26 screens across six roles plus sign-in: 0 violations after fixes (menu heading contrast, accessible names containing visible text, filter buttons instead of panel-less tabs, keyboard-reachable scrolling tables); labelled controls, keyboard navigation |

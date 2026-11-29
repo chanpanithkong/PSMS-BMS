@@ -96,22 +96,47 @@ def principal_as_of(db, contract_id, as_of) -> Decimal:
     return D(ch) + D(wo) - D(al)
 
 
+def principal_as_of_many(db, contract_ids, as_of) -> dict:
+    """principal_as_of for many contracts in three grouped queries (NFR-PERF-005); same figures."""
+    if not contract_ids:
+        return {}
+    out = {cid: D(0) for cid in contract_ids}
+    for cid, v in db.execute(select(LoanCharge.contract_id, func.sum(LoanCharge.amount)).where(
+            LoanCharge.contract_id.in_(contract_ids), LoanCharge.status == "ACTIVE", LoanCharge.business_date <= as_of,
+            or_(LoanCharge.component == "PRINCIPAL", and_(LoanCharge.component == "WRITE_OFF", LoanCharge.fee_code == "PRINCIPAL")))
+            .group_by(LoanCharge.contract_id)).all():
+        out[cid] += D(v)
+    for cid, v in db.execute(select(PaymentAllocation.contract_id, func.sum(PaymentAllocation.amount)).join(Payment).where(
+            PaymentAllocation.contract_id.in_(contract_ids), PaymentAllocation.component == "PRINCIPAL",
+            PaymentAllocation.status == "ACTIVE", Payment.business_date <= as_of).group_by(PaymentAllocation.contract_id)).all():
+        out[cid] -= D(v)
+    return out
+
+
 def rpt02(db, actor, f):
     as_of = _d(f.get("as_of"), actor.business_date)
     rows = []
     q = select(PawnContract).where(PawnContract.branch_id.in_(actor.branch_ids), PawnContract.activated_at.is_not(None),
                                    PawnContract.status != "CANCELLED")
-    for c in db.execute(q).scalars():
+    contracts = db.execute(q).scalars().all()
+    ids = [c.id for c in contracts]
+    principal = principal_as_of_many(db, ids, as_of)
+    forfeited = {r.contract_id: r for r in db.execute(select(ForfeitureReview).where(
+        ForfeitureReview.contract_id.in_([c.id for c in contracts if c.status == "FORFEITED"] or [None]),
+        ForfeitureReview.status == "APPROVED")).scalars()}
+    terms = {}
+    for t in db.execute(select(ContractTerms).where(ContractTerms.contract_id.in_(ids or [None]), ContractTerms.effective_from <= as_of)
+                        .order_by(ContractTerms.contract_id, ContractTerms.version_no.desc())).scalars():
+        terms.setdefault(t.contract_id, t)                       # latest version in force on as_of
+    for c in contracts:
         if c.status == "FORFEITED":
-            rev = db.execute(select(ForfeitureReview).where(ForfeitureReview.contract_id == c.id,
-                                                            ForfeitureReview.status == "APPROVED")).scalar_one_or_none()
+            rev = forfeited.get(c.id)
             if rev and rev.decided_at.date() <= as_of:
                 continue
-        p = principal_as_of(db, c.id, as_of)
+        p = principal[c.id]
         if p <= 0:
             continue
-        t = db.execute(select(ContractTerms).where(ContractTerms.contract_id == c.id, ContractTerms.effective_from <= as_of)
-                       .order_by(ContractTerms.version_no.desc())).scalars().first()
+        t = terms.get(c.id)
         if t is None:
             continue
         past = (as_of - t.maturity_date).days
@@ -179,10 +204,17 @@ def rpt05(db, actor, f):
         q = q.where(Payment.method == f["method"])
     if f.get("cashier_id"):
         q = q.where(Payment.recorded_by == f["cashier_id"])
-    for p in db.execute(q.order_by(Payment.received_at)).scalars():
-        a = {k: D(v) for k, v in db.execute(select(PaymentAllocation.component, func.sum(PaymentAllocation.amount))
-                                            .where(PaymentAllocation.payment_id == p.id).group_by(PaymentAllocation.component)).all()}
-        c = db.get(PawnContract, p.contract_id)
+    pays = db.execute(q.order_by(Payment.received_at)).scalars().all()
+    alloc = {}
+    for pid, comp, v in db.execute(select(PaymentAllocation.payment_id, PaymentAllocation.component, func.sum(PaymentAllocation.amount))
+                                   .where(PaymentAllocation.payment_id.in_([p.id for p in pays] or [None]))
+                                   .group_by(PaymentAllocation.payment_id, PaymentAllocation.component)).all():
+        alloc.setdefault(pid, {})[comp] = D(v)
+    nums = dict(db.execute(select(PawnContract.id, PawnContract.contract_number).where(
+        PawnContract.id.in_({p.contract_id for p in pays} or {None}))).all())
+    for p in pays:
+        a = alloc.get(p.id, {})
+        c = type("C", (), {"contract_number": nums.get(p.contract_id)})
         rows.append({"date": p.business_date.isoformat(), "receipt": p.receipt_number, "contract": c.contract_number,
                      "type": p.payment_type, "currency": p.currency, "amount": str(p.amount),
                      "fees": str(a.get("FEE", 0)), "overdue": str(a.get("OVERDUE", 0)), "interest": str(a.get("INTEREST", 0)),

@@ -51,7 +51,7 @@ export function PendingOpening({ s, reload }: { s: SessionDetail; reload: () => 
 export function SessionView({ s }: { s: SessionDetail }) {
   return (
     <div className="grid gap-4 xl:grid-cols-3">
-      <Section title={`Session ${s.session_number}`} actions={<StatusBadge status={s.status} />}>
+      <Section title={tr("Session {n}", { n: s.session_number })} actions={<StatusBadge status={s.status} />}>
         <DL cols={2} items={[["Drawer", `${s.drawer.code} · ${s.drawer.name}`], ["Cashier", s.cashier.name], ["Business date", s.business_date], ["Opened", new Date(s.opened_at).toLocaleTimeString()],
           ["Opening float", <Money key="o" value={s.summary.opening} currency={s.currency} />], ["Opening source", s.opening_source],
           ...(s.opening_expected_amount ? [["Reference amount", <Money key="r" value={s.opening_expected_amount} currency={s.currency} />] as [string, React.ReactNode]] : []),

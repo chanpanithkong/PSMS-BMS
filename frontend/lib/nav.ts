@@ -3,8 +3,7 @@ import {
   ArrowLeftRight, BadgeCheck, BarChart3, Bell, Boxes, CalendarClock, CalendarDays, Coins, ContactRound, FileStack,
   FileText, FolderCog, Gavel, Gem, Hammer, HandCoins, History, Inbox, KeyRound, Landmark, LayoutDashboard, ListChecks,
   type LucideIcon, MapPin, MessageSquareText, PackageCheck, PackageOpen, PackagePlus, Percent, Receipt, RefreshCw,
-  MonitorSmartphone, ScrollText, ShieldAlert, ShieldCheck, SlidersHorizontal, Store, Tags, TriangleAlert, Undo2, UserPlus, Users, Wallet,
-} from "lucide-react";
+  MonitorSmartphone, ScrollText, ShieldAlert, ShieldCheck, SlidersHorizontal, Store, Tags, TriangleAlert, Undo2, UserPlus, Users, Wallet, Send } from "lucide-react";
 
 export interface NavItem { href: string; label: string; icon: LucideIcon; perms?: string[]; badge?: "notifications" | "approvals" }
 export interface NavSection { key: string; label: string; items: NavItem[] }
@@ -71,6 +70,8 @@ export const NAV: NavSection[] = [
     { href: "/settings/drawers", label: "Cash drawers", icon: Wallet, perms: ["settings.view"] },
     { href: "/settings/calendar", label: "Business calendar", icon: CalendarDays, perms: ["settings.view"] },
     { href: "/settings/templates", label: "Templates", icon: FileText, perms: ["template.manage", "settings.view"] },
+    { href: "/messages", label: "Outgoing messages", icon: Send, perms: ["message.view"] },
+    { href: "/settings/retention", label: "Data retention", icon: ShieldAlert, perms: ["privacy.retention.request", "privacy.retention.approve"] },
     { href: "/audit", label: "Audit log", icon: ShieldCheck, perms: ["audit.view"] },
   ] },
 ];

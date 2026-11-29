@@ -406,3 +406,94 @@ def create_role(db: Session, actor: Actor, code: str, name: str, description: st
 
 def branch_of(db: Session, actor: Actor) -> Branch:
     return db.get(Branch, actor.branch_id)
+
+
+# ------------------------------------------------------------------------------------------------ self-service reset
+
+
+def _token_hash(token: str) -> str:
+    import hashlib
+    import hmac
+    return hmac.new(get_settings().secret_key.encode() or b"dev", token.encode(), hashlib.sha256).hexdigest()
+
+
+def reset_available() -> bool:
+    """Self-service reset is offered only when email can actually be sent and links can be built (FR-AUTH-004)."""
+    from app.services import messaging
+    return messaging.enabled("EMAIL") and bool(get_settings().public_base_url)
+
+
+def request_password_reset(db: Session, identifier: str, ip: str | None, ua: str | None, request_id: str | None) -> None:
+    """FR-AUTH-004: send a single-use, time-limited link to the user's email. The answer never reveals whether the
+    account exists, has an email or is active (no account enumeration)."""
+    import secrets
+    from app.models.system import PasswordResetToken
+    from app.services import messaging
+    check_rate(ip, "reset:" + identifier)
+    anon = _anon(ip, ua, request_id, identifier[:80])
+    if not reset_available():
+        return
+    ident = identifier.strip().lower()
+    user = db.execute(select(User).where((func.lower(User.username) == ident) | (func.lower(User.email) == ident))).scalars().first()
+    if user is None or user.status != "ACTIVE" or not user.email:
+        audit(db, anon, "auth.password_reset.request", outcome="FAILURE", after={"identifier": identifier[:80]})
+        return
+    s = get_settings()
+    now = datetime.now(timezone.utc)
+    for old in db.execute(select(PasswordResetToken).where(PasswordResetToken.user_id == user.id,
+                                                           PasswordResetToken.used_at.is_(None))).scalars():
+        old.used_at = now                                        # a newer link replaces any earlier one
+    token = secrets.token_urlsafe(32)
+    db.add(PasswordResetToken(user_id=user.id, token_hash=_token_hash(token), expires_at=now + timedelta(minutes=s.password_reset_minutes),
+                              requested_ip=(ip or "")[:64] or None))
+    link = f"{s.public_base_url.rstrip('/')}/reset-password?token={token}"
+    km = user.preferred_language == "km"
+    subject = "កំណត់ពាក្យសម្ងាត់ PSMS ឡើងវិញ" if km else "Reset your PSMS password"
+    if km:
+        lines = [f"សួស្តី {user.display_name},", "",
+                 f"មានការស្នើកំណត់ពាក្យសម្ងាត់សម្រាប់គណនី {user.username}។ "
+                 f"បើកតំណខាងក្រោមក្នុងរយៈពេល {s.password_reset_minutes} នាទី (ប្រើបានតែម្ដង)៖", "", link, "",
+                 "ប្រសិនបើអ្នកមិនបានស្នើ សូមមិនអើពើអ៊ីមែលនេះ ហើយប្រាប់អ្នកគ្រប់គ្រងប្រព័ន្ធ។"]
+    else:
+        lines = [f"Hello {user.display_name},", "",
+                 f"Someone asked to reset the password for {user.username}. Open this link within "
+                 f"{s.password_reset_minutes} minutes; it works once:", "", link, "",
+                 "If you did not ask for this, ignore this email and tell your system administrator."]
+    body = "\n".join(lines)
+    messaging.queue(db, channel="EMAIL", purpose="PASSWORD_RESET", recipient=user.email, subject=subject, body=body,
+                    language=user.preferred_language, branch_id=user.branch_id, user_id=user.id)
+    audit(db, Actor(user_id=user.id, username=user.username, branch_id=user.branch_id, roles=[], ip=ip, user_agent=ua,
+                    request_id=request_id), "auth.password_reset.request", entity_type="user", entity_id=user.id)
+
+
+def confirm_password_reset(db: Session, token: str, new_password: str, ip, ua, request_id) -> None:
+    from app.models.system import PasswordResetToken
+    check_rate(ip, "reset-confirm")
+    now = datetime.now(timezone.utc)
+    t = db.execute(select(PasswordResetToken).where(PasswordResetToken.token_hash == _token_hash(token))
+                   .with_for_update()).scalar_one_or_none()
+    anon = _anon(ip, ua, request_id)
+    if t is None or t.used_at is not None or t.expires_at <= now:
+        audit(db, anon, "auth.password_reset.confirm", outcome="FAILURE")
+        db.commit()
+        raise ApiError(400, "VALIDATION_ERROR", "This reset link is invalid, already used or expired. Ask for a new one.",
+                       rule_id="FR-AUTH-004")
+    user = db.get(User, t.user_id)
+    if user.status != "ACTIVE":
+        raise ApiError(400, "VALIDATION_ERROR", "This reset link is invalid, already used or expired. Ask for a new one.",
+                       rule_id="FR-AUTH-004")
+    problems = password_problems(new_password, user.username)
+    if verify_password(user.password_hash, new_password):
+        problems.append("New password must differ from the current password")
+    if problems:
+        raise ApiError(422, "VALIDATION_ERROR", "; ".join(problems),
+                       errors=[{"field": "new_password", "message": p} for p in problems])
+    t.used_at = now
+    user.password_hash = hash_password(new_password)
+    user.must_change_password = False
+    user.password_changed_at = now
+    user.failed_logins, user.locked_until = 0, None
+    revoke_all(db, user.id, "PASSWORD_RESET")                   # FR-AUTH-004: all other sessions revoked
+    audit(db, Actor(user_id=user.id, username=user.username, branch_id=user.branch_id, roles=[], ip=ip, user_agent=ua,
+                    request_id=request_id), "auth.password_reset.confirm", entity_type="user", entity_id=user.id)
+

@@ -34,7 +34,30 @@ No compliance with any standard is claimed (SRS CN-07). Reference: OWASP ASVS co
 * API sends CSP `default-src 'none'`, X-Frame-Options DENY, nosniff, Referrer-Policy, HSTS when secure cookies are on. The frontend sends X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy.
 * Structured JSON logs with request ID; passwords, tokens and ID numbers are never logged; 500 errors return a reference ID only.
 
+## HTTPS (NFR-SEC-005)
+`docker compose --profile tls up -d` starts a TLS front door (`frontend/tls-proxy.mjs`, on the frontend image): TLS 1.2
+minimum with AEAD ciphers only, `Strict-Transport-Security: max-age=31536000; includeSubDomains` on every response and
+HTTP→HTTPS redirect (308). Checked on 29 Nov 2026: TLS 1.1 handshake refused, TLS 1.2 and 1.3 accepted, HSTS present.
+Use a certificate from a real CA; `scripts/make-cert.py` makes a self-signed one for testing only. Set
+`SECURE_COOKIES=true`. Any other terminator (nginx, Caddy, IIS ARR, a cloud load balancer) can be used instead.
+
+## Outgoing email and SMS
+Messages are queued in the database and sent by the worker; a provider outage never blocks a posting. Customers are
+messaged only on contacts with recorded consent. Password-reset links are single-use, valid 30 minutes, stored only
+as a keyed hash, and their text is removed from the message log once sent; requests answer identically whether or not
+the account exists. SMTP uses STARTTLS or implicit TLS; the SMS webhook must use https.
+
+## Retention and anonymisation (NFR-PRIV-004)
+With the owner-approved `privacy.retention` policy, an owner-approved run anonymises customers past the period (all
+contracts closed, no credit): names, profile, contacts, ID numbers, photos and uploaded documents (files deleted) and
+message text. Contracts, ledger, payments, custody and cash records, issued documents and the audit trail are kept as
+legal records. Each anonymisation is audited without personal data.
+
+## Backups
+`scripts/backup.ps1` / `backup.sh` encrypt both files with AES-256-GCM (`app.backup_crypto`) when a backup key is set;
+the key is passed to the container by name, never on a command line. Keep the key in a password manager or a file
+outside the repository — without it no backup can be restored.
+
 ## Operator responsibilities / open items
-TLS termination (reverse proxy), disk and backup encryption, off-site backups, dependency and image scanning in CI,
-a frontend Content-Security-Policy, retention/anonymisation (NFR-PRIV-004),
-and an independent penetration test (NFR-SEC-014) remain to be done.
+Host disk/volume encryption (BitLocker, LUKS), the off-site copy of backups in a separate account, WAL archiving,
+dependency and image scanning in CI, and an independent penetration test (NFR-SEC-014) remain hosting/operations tasks.

@@ -36,7 +36,8 @@ def _me(db: Session, user: User) -> dict:
         "id": str(user.id), "username": user.username, "display_name": user.display_name, "email": user.email,
         "roles": roles, "permissions": sorted(perms), "must_change_password": user.must_change_password,
         "preferred_language": user.preferred_language,
-        "branch": {"id": str(branch.id), "code": branch.code, "name": branch.name_en, "default_currency": branch.default_currency},
+        "branch": {"id": str(branch.id), "code": branch.code, "name": branch.name_en, "name_km": branch.name_km,
+                   "default_currency": branch.default_currency},
         "business_date": settings_svc.business_date(db).isoformat(),
         "session_idle_minutes": get_settings().session_idle_minutes,
     }
@@ -64,6 +65,36 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
         return {"mfa_enrolment_required": True, "challenge": csrf, "setup": mfa.start_enrolment(db, anon, user)}
     _set_cookies(response, token, csrf)
     return _me(db, user)
+
+
+class ResetRequestIn(Strict):
+    identifier: str = Field(min_length=1, max_length=200, description="Username or email address")
+
+
+class ResetConfirmIn(Strict):
+    token: str = Field(min_length=20, max_length=200)
+    new_password: str = Field(min_length=1, max_length=256)
+
+
+@router.get("/password-reset", dependencies=[Depends(public)])
+def password_reset_status():
+    """FR-AUTH-004: whether self-service reset by email is offered (email configured and a public address set)."""
+    return {"available": svc.reset_available(), "link_minutes": get_settings().password_reset_minutes}
+
+
+@router.post("/password-reset/request", status_code=202, dependencies=[Depends(public)])
+def password_reset_request(body: ResetRequestIn, request: Request, db: Session = Depends(get_db, scope="function")):
+    """Always answers the same way, whether or not the account exists (no account enumeration)."""
+    svc.request_password_reset(db, body.identifier, client_ip(request), request.headers.get("user-agent"),
+                               getattr(request.state, "request_id", None))
+    return {"status": "If the account has an email address, a reset link has been sent."}
+
+
+@router.post("/password-reset/confirm", status_code=204, dependencies=[Depends(public)])
+def password_reset_confirm(body: ResetConfirmIn, request: Request, db: Session = Depends(get_db, scope="function")):
+    svc.confirm_password_reset(db, body.token, body.new_password, client_ip(request), request.headers.get("user-agent"),
+                               getattr(request.state, "request_id", None))
+    return Response(status_code=204)
 
 
 class MfaLoginIn(Strict):

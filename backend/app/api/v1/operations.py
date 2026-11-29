@@ -266,9 +266,8 @@ class DrawerIn(Strict):
 
 
 @router.get("/cash-drawers", tags=["Cashier"])
-def drawers(actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
-    if not (actor.can("cash.session.open") or actor.can("cash.view") or actor.can("settings.manage")):
-        raise ApiError(403, "PERMISSION_DENIED", "Requires cashier or cash view permission")
+def drawers(actor: Actor = Depends(require("cash.session.open", "cash.view", "settings.manage", any_of=True)),
+            db: Session = Depends(get_db, scope="function")):
     out = []
     for d in db.execute(select(CashDrawer).where(CashDrawer.branch_id.in_(actor.branch_ids)).order_by(CashDrawer.code)).scalars():
         s = db.execute(select(CashierSession).where(CashierSession.drawer_id == d.id,
@@ -509,6 +508,74 @@ def document_pdf(doc_id: uuid.UUID, actor: Actor = Depends(require("contract.vie
     audit(db, actor, "document.view", entity_type="document", entity_id=d.id, contract_id=d.contract_id)
     return Response(doc_svc.pdf_bytes(db, d), media_type="application/pdf",
                     headers={"Content-Disposition": f'inline; filename="{d.document_number}.pdf"', "Cache-Control": "no-store"})
+
+
+class DocumentSendIn(Strict):
+    channel: str = Field(default="EMAIL", pattern="^EMAIL$")
+
+
+@router.post("/documents/{doc_id}/send", status_code=202, tags=["Documents"])
+def send_document(doc_id: uuid.UUID, body: DocumentSendIn, actor: Actor = Depends(require("document.send")),
+                  db: Session = Depends(get_db, scope="function")):
+    """FR-DOC-009: email the PDF to the customer's email address, only if they consented to email on that contact."""
+    from app.core.audit import audit
+    from app.models.contracts import PawnContract
+    from app.models.customers import Customer
+    from app.services import messaging
+    d = db.get(DocumentRecord, doc_id)
+    if d is None or d.branch_id not in actor.branch_ids:
+        raise ApiError(404, "NOT_FOUND", "Document not found")
+    if not messaging.enabled("EMAIL"):
+        raise ApiError(422, "BUSINESS_RULE_VIOLATION", "Email is not configured on this system", rule_id="FR-DOC-009")
+    c = db.get(PawnContract, d.contract_id) if d.contract_id else None
+    cust = db.get(Customer, c.customer_id) if c else None
+    contact = messaging.customer_contact(db, cust.id, "EMAIL") if cust else None
+    if contact is None:
+        raise ApiError(422, "BUSINESS_RULE_VIOLATION", "The customer has no email address with consent to email",
+                       rule_id="FR-DOC-009")
+    km = cust.preferred_language == "km"
+    subject = (f"ឯកសារ {d.document_number}" if km else f"Your document {d.document_number}")
+    text_body = ("សូមមើលឯកសារភ្ជាប់ពីហាងបញ្ចាំ។ សូមរក្សាវាទុក។" if km else
+                 "Please find attached your document from the pawn shop. Keep it for your records.")
+    m = messaging.queue(db, channel="EMAIL", purpose="DOCUMENT", recipient=contact.value, subject=subject, body=text_body,
+                        language=cust.preferred_language, branch_id=d.branch_id, customer_id=cust.id,
+                        contract_id=d.contract_id, document_id=d.id, attachment_file_id=d.file_id, queued_by=actor.user_id)
+    audit(db, actor, "document.send", entity_type="document", entity_id=d.id, after={"channel": "EMAIL", "message_id": str(m.id)})
+    return messaging.row(m)
+
+
+@router.get("/messages", tags=["Documents"])
+def messages(status: str | None = None, channel: str | None = None, purpose: str | None = None,
+             customer_id: uuid.UUID | None = None, contract_id: uuid.UUID | None = None, params: PageParams = Depends(),
+             actor: Actor = Depends(require("message.view")), db: Session = Depends(get_db, scope="function")):
+    """Outgoing email/SMS log (FR-MAT-003 "reminders queued and logged")."""
+    from app.models.system import OutboundMessage
+    from app.services import messaging
+    stmt = select(OutboundMessage).where(OutboundMessage.branch_id.in_(actor.branch_ids))
+    for col, v in ((OutboundMessage.status, status), (OutboundMessage.channel, channel), (OutboundMessage.purpose, purpose),
+                   (OutboundMessage.customer_id, customer_id), (OutboundMessage.contract_id, contract_id)):
+        if v:
+            stmt = stmt.where(col == v)
+    out = paginate(db, stmt, params, messaging.row, None, OutboundMessage.created_at.desc())
+    out["channels"] = {ch: messaging.enabled(ch) for ch in messaging.CHANNELS}
+    return out
+
+
+@router.post("/messages/{message_id}/retry", tags=["Documents"])
+def retry_message(message_id: uuid.UUID, actor: Actor = Depends(require("message.view", "system.jobs.run")),
+                  db: Session = Depends(get_db, scope="function")):
+    from app.core.audit import audit
+    from app.models.system import OutboundMessage
+    from app.services import messaging
+    m = db.get(OutboundMessage, message_id)
+    if m is None or m.branch_id not in actor.branch_ids:
+        raise ApiError(404, "NOT_FOUND", "Message not found")
+    if m.status != "FAILED" or m.purpose in messaging.SECRET_PURPOSES:
+        raise ApiError(409, "INVALID_STATE", "Only failed messages can be sent again (reset links are never resent)")
+    from datetime import datetime, timezone
+    m.status, m.attempts, m.run_after = "QUEUED", 0, datetime.now(timezone.utc)
+    audit(db, actor, "message.retry", entity_type="message", entity_id=m.id)
+    return messaging.row(m)
 
 
 @router.post("/documents/{doc_id}/reprint", status_code=201, tags=["Documents"])

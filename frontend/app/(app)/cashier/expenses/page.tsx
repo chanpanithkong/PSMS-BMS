@@ -51,7 +51,7 @@ export default function Expenses() {
     <>
       <PageHeader title={tr("Operating expenses")} crumbs={[{ label: "Cashier" }, { label: "Operating expenses" }]}
         description={tr("Petty-cash expenses paid from your open session, kept separate from loan and income movements. A receipt reference is required; expenses above the approved threshold need a manager before cash leaves the drawer (FR-CSH-006).")} />
-      {can("expense.record") && <Section title={tr("Record an expense")} description={my ? `Session ${my.session_number} · ${cur}` : undefined}>
+      {can("expense.record") && <Section title={tr("Record an expense")} description={my ? tr("Session {n} · {cur}", { n: my.session_number, cur }) : undefined}>
         {cats && !cats.length && <Alert tone="warning" className="mb-3">{tr("Expense categories have not been configured and approved (Settings → Policies → expense.categories).")}</Alert>}
         {my === null && <Alert tone="info" className="mb-3">{tr("Open a cashier session to pay expenses from your drawer.")} <Link className="text-primary underline" href="/cashier">{tr("My session")}</Link></Alert>}
         <div className="grid max-w-4xl gap-3 sm:grid-cols-3">

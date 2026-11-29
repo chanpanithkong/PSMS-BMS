@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Bell, CalendarDays, Check, ChevronDown, ChevronRight, KeyRound, Languages, LogOut, Maximize2, Minimize2, MonitorSmartphone, Moon, Palette, PanelLeft, Search, ShieldCheck, Sun, Type, Wallet } from "lucide-react";
 import { api } from "@/lib/api";
-import { KHMER_ENABLED, t } from "@/lib/i18n";
+import { KHMER_ENABLED, localName, t } from "@/lib/i18n";
 import { NAV, ROLE_LABEL, navForPath } from "@/lib/nav";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -63,7 +63,7 @@ function FullscreenButton() {
   const full = useSyncExternalStore(subscribeFullscreen, () => !!document.fullscreenElement, () => false);
   const supported = useSyncExternalStore(noopSubscribe, () => !!document.fullscreenEnabled, () => false);
   if (!supported) return null;
-  const label = full ? "Exit full screen" : "Full screen";
+  const label = full ? tr("Exit full screen") : tr("Full screen");
   return (
     <Tip label={label}>
       <Button variant="ghost" size="icon" className="size-8" aria-label={label}
@@ -140,7 +140,7 @@ function CashierChip() {
     <Link href="/cashier" className={cn(CONTROL, "hidden items-center gap-1.5 px-3.5 text-xs font-medium whitespace-nowrap transition-colors md:flex",
       s ? "border-success/25 bg-success-soft text-success hover:bg-success-soft/70" : "text-muted-foreground hover:bg-accent")}>
       <Wallet className="size-3.5" />
-      {s ? <><span className="size-1.5 animate-pulse rounded-full bg-success" aria-hidden />{s.session_number}</> : "No cash session"}
+      {s ? <><span className="size-1.5 animate-pulse rounded-full bg-success" aria-hidden />{s.session_number}</> : tr("No cash session")}
     </Link>
   );
 }
@@ -202,7 +202,7 @@ function IdentityCard({ collapsed }: { collapsed: boolean }) {
           <span key={r} className="rounded-md bg-sidebar-accent px-1.5 py-0.5 text-[10.5px] font-medium whitespace-nowrap text-sidebar-accent-foreground">{tr(ROLE_LABEL[r] ?? r)}</span>)}</span>
       </div>
       <div className="mt-2.5 flex items-baseline gap-2 border-t border-sidebar-border pt-2 text-xs">
-        <span className="min-w-0 flex-1 truncate text-sidebar-foreground" title={me.branch.name}>{me.branch.name}</span>
+        <span className="min-w-0 flex-1 truncate text-sidebar-foreground" title={localName(me.branch.name, me.branch.name_km)}>{localName(me.branch.name, me.branch.name_km)}</span>
         <span className="shrink-0 font-mono text-[10.5px] text-muted-foreground">{me.branch.code}</span>
       </div>
     </div>);
@@ -339,7 +339,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="flex min-w-0 flex-1 flex-col py-2 pr-2">
           <div className="flex min-h-[calc(100vh-1rem)] flex-1 flex-col overflow-hidden rounded-xl border bg-background shadow-[0_1px_3px_0_rgb(0_0_0/0.05)]">
             <header className="no-print sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-background/90 px-3 backdrop-blur lg:px-4">
-              <Button variant="ghost" size="icon" className="size-8" onClick={toggle} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}><PanelLeft /></Button>
+              <Button variant="ghost" size="icon" className="size-8" onClick={toggle} aria-label={collapsed ? tr("Expand sidebar") : tr("Collapse sidebar")}><PanelLeft /></Button>
               <div className="mx-1 h-4 w-px bg-border" />
               <nav aria-label={tr("Location")} className="hidden max-w-56 min-w-0 shrink items-center gap-1.5 text-sm xl:flex">
                 <span className="hidden whitespace-nowrap text-muted-foreground 2xl:inline">{current?.section ? tr(current.section) : "PSMS"}</span>
@@ -363,7 +363,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </DropdownMenuContent>
                 </DropdownMenu>
                 <AppearanceMenu />
-                <Button asChild variant="ghost" size="icon" className="relative size-8" aria-label={`Notifications, ${counts.notifications} unread`}>
+                <Button asChild variant="ghost" size="icon" className="relative size-8" aria-label={tr("Notifications, {n} unread", { n: counts.notifications })}>
                   <Link href="/notifications"><Bell />{counts.notifications > 0 && <span className="absolute -top-0.5 -right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-danger px-1 text-[9px] leading-none font-bold text-white ring-2 ring-card">{counts.notifications > 99 ? "99+" : counts.notifications}</span>}</Link>
                 </Button>
                 </div>

@@ -1,6 +1,7 @@
 "use client";
 import { t as tr } from "@/lib/i18n";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -26,6 +27,8 @@ function LoginForm() {
   const [busy, setBusy] = useState(false);
   const [codes, setCodes] = useState<{ list: string[]; mustChange: boolean } | null>(null);
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema) });
+  const [resetAvailable, setResetAvailable] = useState(false);
+  useEffect(() => { api.get<{ available: boolean }>("/auth/password-reset").then((r) => setResetAvailable(r.available)).catch(() => undefined); }, []);
   const finish = async (mustChange: boolean) => { await refresh(); router.replace(mustChange ? "/account/password" : next.startsWith("/") ? next : "/"); };
   const onSubmit = handleSubmit(async (v) => {
     setError(null);
@@ -49,13 +52,13 @@ function LoginForm() {
     <form onSubmit={second} className="space-y-4" noValidate>
       {error && <Alert tone="danger">{error}</Alert>}
       {step.kind === "enrol" && step.setup ? <><Alert tone="info" title={tr("Two-step sign-in is required for your role")}>{tr("Set up an authenticator app now, then enter the code it shows.")}</Alert><SetupKey setup={step.setup} /></>
-        : <p className="text-sm text-muted-foreground">{useRecovery ? "Enter one of your recovery codes. Each code works once." : "Enter the 6-digit code from your authenticator app."}</p>}
+        : <p className="text-sm text-muted-foreground">{useRecovery ? tr("Enter one of your recovery codes. Each code works once.") : tr("Enter the 6-digit code from your authenticator app.")}</p>}
       {useRecovery ? <Field label={tr("Recovery code")}><Input className="h-10 font-mono uppercase" autoFocus value={code} onChange={(e) => setCode(e.target.value)} placeholder="XXXX-XXXX-XXXX" /></Field>
         : <CodeInput value={code} onChange={setCode} autoFocus />}
-      <Button className="h-10 w-full" disabled={busy || (useRecovery ? code.trim().length < 12 : code.length !== 6)}>{busy ? <Loader2 className="animate-spin" /> : <ShieldCheck />} {step.kind === "enrol" ? "Turn on and sign in" : "Verify"}</Button>
+      <Button className="h-10 w-full" disabled={busy || (useRecovery ? code.trim().length < 12 : code.length !== 6)}>{busy ? <Loader2 className="animate-spin" /> : <ShieldCheck />} {step.kind === "enrol" ? tr("Turn on and sign in") : tr("Verify")}</Button>
       <div className="flex justify-between text-xs">
         <button type="button" className="cursor-pointer text-muted-foreground hover:text-foreground" onClick={() => { setStep(null); setError(null); }}>{tr("← Back")}</button>
-        {step.kind === "verify" && <button type="button" className="cursor-pointer text-primary hover:underline" onClick={() => { setUseRecovery(!useRecovery); setCode(""); }}>{useRecovery ? "Use authenticator code" : "Use a recovery code"}</button>}
+        {step.kind === "verify" && <button type="button" className="cursor-pointer text-primary hover:underline" onClick={() => { setUseRecovery(!useRecovery); setCode(""); }}>{useRecovery ? tr("Use authenticator code") : tr("Use a recovery code")}</button>}
       </div>
     </form>
   );
@@ -65,6 +68,7 @@ function LoginForm() {
       <Field label={tr("Username")} error={errors.username?.message}><Input className="h-10" autoComplete="username" autoFocus aria-invalid={!!errors.username} {...register("username")} /></Field>
       <Field label={tr("Password")} error={errors.password?.message}><Input className="h-10" type="password" autoComplete="current-password" aria-invalid={!!errors.password} {...register("password")} /></Field>
       <Button className="h-10 w-full" disabled={isSubmitting}>{isSubmitting ? <Loader2 className="animate-spin" /> : <LockKeyhole />} {tr("Sign in")}</Button>
+      {resetAvailable && <p className="text-center text-xs"><Link href="/forgot-password" className="text-primary hover:underline">{tr("Forgot password?")}</Link></p>}
     </form>
   );
 }

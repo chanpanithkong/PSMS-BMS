@@ -26,6 +26,8 @@ PERMISSIONS: dict[str, tuple[str, str, bool, list[str]]] = {
     "policy.manage": ("CFG", "Draft products, fees, thresholds, forfeiture policy", True, ["MANAGER", "OWNER"]),
     "policy.approve": ("CFG", "Approve policy changes (POLICY_CHANGE requests)", True, ["OWNER"]),
     "template.manage": ("DOC", "Manage document templates", True, ["SYSADMIN", "MANAGER"]),
+    "document.send": ("DOC", "Email or text documents to the customer", False, ["LOAN_OFFICER", "CASHIER", "MANAGER"]),
+    "message.view": ("DOC", "View the outgoing email/SMS log", False, ["SYSADMIN", "OWNER", "MANAGER", "AUDITOR"]),
     "system.jobs.run": ("CFG", "Run scheduled jobs on demand", False, ["SYSADMIN", "MANAGER"]),
     "customer.view": ("CUS", "View customers (masked ID)", False, OPS),
     "customer.create": ("CUS", "Register customers", False, ["MANAGER", "LOAN_OFFICER"]),
@@ -93,6 +95,8 @@ PERMISSIONS: dict[str, tuple[str, str, bool, list[str]]] = {
     "dashboard.view": ("RPT", "Role dashboard", False, ALL),
     "audit.view": ("CFG", "Audit search, RPT-13, RPT-16", True, ["SYSADMIN", "OWNER", "MANAGER", "ACCOUNTANT", "AUDITOR"]),
     "audit.export": ("CFG", "Export audit records", True, ["OWNER", "AUDITOR"]),
+    "privacy.retention.request": ("CFG", "Preview and request a retention (anonymisation) run", True, ["MANAGER", "SYSADMIN"]),
+    "privacy.retention.approve": ("CFG", "Approve retention runs (DATA_RETENTION)", True, ["OWNER"]),
 }
 
 # Approval request type → permission required to decide it (FR-AUTH-012 AC1)
@@ -115,4 +119,5 @@ APPROVAL_PERMISSION = {
     "RELEASE_REVERSAL": "item.release.exception.approve",
     "PAYMENT_ARRANGEMENT": "collections.arrangement.approve",
     "EXPENSE": "expense.approve",
+    "DATA_RETENTION": "privacy.retention.approve",
 }

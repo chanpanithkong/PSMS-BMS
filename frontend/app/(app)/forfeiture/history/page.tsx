@@ -1,4 +1,5 @@
 "use client";
+import { t as tr } from "@/lib/i18n";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Badge } from "@/components/ui/primitives";
@@ -13,15 +14,15 @@ const cols: ColumnDef<D, unknown>[] = [
   { header: "Costs", cell: ({ row }) => <Money value={row.original.costs} currency={row.original.currency} /> },
   { header: "Outstanding (apportioned)", cell: ({ row }) => <Money value={row.original.outstanding_apportioned} currency={row.original.currency} /> },
   { header: "Surplus / deficit", cell: ({ row }) => <span className="flex items-center gap-1"><Money value={row.original.surplus_deficit} currency={row.original.currency} />
-    {row.original.surplus_handling === "PENDING_POLICY" && <Badge tone="warning">Policy pending</Badge>}</span> },
+    {row.original.surplus_handling === "PENDING_POLICY" && <Badge tone="warning">{tr("Policy pending")}</Badge>}</span> },
   { header: "Receipt", accessorKey: "receipt_number" },
 ];
 
 export default function DisposalHistory() {
   return (
     <>
-      <PageHeader title="Disposal history" crumbs={[{ label: "Forfeiture & disposal" }, { label: "History" }]}
-        description="Surplus/deficit = proceeds − costs − outstanding balance at forfeiture, apportioned by assessed value (RPT-11). Surplus amounts are flagged for policy handling (OQ-19)." />
+      <PageHeader title={tr("Disposal history")} crumbs={[{ label: "Forfeiture & disposal" }, { label: "History" }]}
+        description={tr("Surplus/deficit = proceeds − costs − outstanding balance at forfeiture, apportioned by assessed value (RPT-11). Surplus amounts are flagged for policy handling (OQ-19).")} />
       <DataTable<D> path="/disposals" columns={cols} />
     </>
   );

@@ -1,4 +1,5 @@
 "use client";
+import { t as tr } from "@/lib/i18n";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable, PageHeader } from "@/components/common";
@@ -15,7 +16,7 @@ const cols: ColumnDef<L, unknown>[] = [
 export default function Contacts() {
   return (
     <>
-      <PageHeader title="Customer contact logs" crumbs={[{ label: "Collections" }, { label: "Contact logs" }]} description="Contact attempts are evidence for collections and forfeiture review (FR-MAT-007)." />
+      <PageHeader title={tr("Customer contact logs")} crumbs={[{ label: "Collections" }, { label: "Contact logs" }]} description={tr("Contact attempts are evidence for collections and forfeiture review (FR-MAT-007).")} />
       <DataTable<L> path="/contact-logs" columns={cols} />
     </>
   );

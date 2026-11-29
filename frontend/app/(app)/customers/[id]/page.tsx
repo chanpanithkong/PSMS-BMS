@@ -6,7 +6,7 @@ import { Camera, Eye, FileUp, Plus, ShieldAlert, UserRound } from "lucide-react"
 import { toast } from "sonner";
 import { api, errorMessage, openFile } from "@/lib/api";
 import { useSession } from "@/lib/session";
-import { moneyMap } from "@/lib/utils";
+import { label, moneyMap } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge, Dialog, DialogContent, Input, NativeSelect, TBody, TD, TH, THead, TR, Table, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/primitives";
 import { DL, EmptyState, ErrorState, Field, Money, PageHeader, ReasonDialog, Section, StatusBadge, useApi } from "@/components/common";
@@ -30,8 +30,8 @@ interface Ident { id: string; id_type: string; masked_number: string; issuer: st
 interface Profile {
   id: string; customer_number: string; full_name_en: string; full_name_km: string | null; status: string; status_reason: string | null;
   primary_phone: string | null; date_of_birth: string | null; address: string | null; gender: string | null; nationality: string | null;
-  occupation: string | null; notes: string | null; preferred_language: string; created_at: string; sensitive_visible: boolean;
-  contacts: { id: string; type: string; value: string; is_primary: boolean; consent_sms: boolean }[];
+  occupation: string | null; notes: string | null; preferred_language: string; created_at: string; sensitive_visible: boolean; row_version: number;
+  contacts: { id: string; type: string; value: string; is_primary: boolean; consent_sms: boolean; consent_email: boolean }[];
   identifications: Ident[]; documents: { id: string; doc_type: string; is_sensitive: boolean; created_at: string }[];
 }
 interface Overview {
@@ -137,7 +137,7 @@ export default function CustomerProfile({ params }: { params: Promise<{ id: stri
             <Button size="sm" variant="outline" onClick={() => openFile(`/customers/${id}/documents/${d.id}/file`).catch((e) => toast.error(errorMessage(e)))}>{tr("Open")}</Button></li>)}</ul>}
         </Section></TabsContent>
         <TabsContent value="contacts"><Section title={tr("Contacts")}>
-          <ul className="space-y-1 text-sm">{c.contacts.map((x) => <li key={x.id}>{x.type}: {x.value} {x.is_primary && <Badge tone="primary">{tr("Primary")}</Badge>} {x.consent_sms && <Badge>{tr("SMS consent")}</Badge>}</li>)}</ul>
+          <ContactConsent key={c.row_version} profile={c} editable={can("customer.edit")} onSaved={reload} />
         </Section></TabsContent>
       </Tabs>
       <ReasonDialog open={!!revealFor} onOpenChange={(o) => !o && setRevealFor(null)} title={tr("Reveal identification number")} description={tr("Full ID access is audited (NFR-PRIV-002).")} submitLabel={tr("Reveal")}
@@ -166,3 +166,29 @@ function StatusReason({ onSubmit }: { onSubmit: (r: string) => Promise<void> }) 
   return <><Field label={tr("Reason")} required><Input value={r} onChange={(e) => setR(e.target.value)} /></Field>
     <div className="flex justify-end"><Button disabled={r.trim().length < 3} onClick={() => onSubmit(r).catch((e) => toast.error(errorMessage(e)))}>{tr("Save status")}</Button></div></>;
 }
+
+/** Reminder and document consent per contact (FR-MAT-003 AC1, FR-DOC-009); saved as a new contact version, audited. */
+function ContactConsent({ profile, editable, onSaved }: { profile: Profile; editable: boolean; onSaved: () => void }) {
+  const [rows, setRows] = useState(profile.contacts);
+  const [busy, setBusy] = useState(false);
+  const dirty = rows.some((r, i) => r.consent_sms !== profile.contacts[i].consent_sms || r.consent_email !== profile.contacts[i].consent_email);
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api.patch(`/customers/${profile.id}`, { row_version: profile.row_version,
+        contacts: rows.map(({ type, value, is_primary, consent_sms, consent_email }) => ({ type, value, is_primary, consent_sms, consent_email })) });
+      toast.success(tr("Consent saved")); onSaved();
+    } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(false); }
+  };
+  const set = (i: number, k: "consent_sms" | "consent_email", v: boolean) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  return <div className="space-y-2 text-sm">
+    <ul className="divide-y rounded-md border">{rows.map((x, i) => <li key={x.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
+      <span className="min-w-0 flex-1">{tr(label(x.type))}: <b className="font-medium">{x.value}</b> {x.is_primary && <Badge tone="primary">{tr("Primary")}</Badge>}</span>
+      {x.type !== "EMAIL" && <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" disabled={!editable} checked={x.consent_sms} onChange={(e) => set(i, "consent_sms", e.target.checked)} /> {tr("SMS consent")}</label>}
+      {x.type === "EMAIL" && <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" disabled={!editable} checked={x.consent_email} onChange={(e) => set(i, "consent_email", e.target.checked)} /> {tr("Email consent")}</label>}
+    </li>)}</ul>
+    <p className="text-xs text-muted-foreground">{tr("Only contacts with consent receive maturity reminders and emailed documents; for the others staff get a call task.")}</p>
+    {editable && dirty && <Button size="sm" disabled={busy} onClick={save}>{tr("Save consent")}</Button>}
+  </div>;
+}
+

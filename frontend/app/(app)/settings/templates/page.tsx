@@ -1,4 +1,5 @@
 "use client";
+import { t as tr } from "@/lib/i18n";
 import { useRef, useState } from "react";
 import { Eye, FileDown, ImagePlus, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -47,41 +48,41 @@ export default function Templates() {
 
   return (
     <>
-      <PageHeader title="Document templates" crumbs={[{ label: "Documents" }, { label: "Templates" }]}
+      <PageHeader title={tr("Document templates")} crumbs={[{ label: "Documents" }, { label: "Templates" }]}
         description="Versioned per document type and language, on a fixed system layout. Owner-supplied legal text may use {{placeholders}} from a fixed list; text and values are inserted escaped (no scripts or HTML). A different user must activate a new version. Amounts always come from the ledger."
-        actions={can("template.manage") && <Button onClick={() => setEdit({ doc_type: "CONTRACT", language: "en", title: "", legal_text: "", footer_text: "" })}><Plus /> New version</Button>} />
-      <Alert tone="warning" className="mb-4">The seeded legal text is a placeholder and has not been reviewed by the legal adviser (OQ-03). Khmer templates require approved translations (AS-04).</Alert>
+        actions={can("template.manage") && <Button onClick={() => setEdit({ doc_type: "CONTRACT", language: "en", title: "", legal_text: "", footer_text: "" })}><Plus /> {tr("New version")}</Button>} />
+      <Alert tone="warning" className="mb-4">{tr("The seeded legal text is a placeholder and has not been reviewed by the legal adviser (OQ-03). Khmer templates require approved translations (AS-04).")}</Alert>
       <input ref={fileRef} type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
-      <Card><Table><THead><TR><TH>Type</TH><TH>Language</TH><TH>Version</TH><TH>Title</TH><TH>Placeholders</TH><TH>Status</TH><TH /></TR></THead>
+      <Card><Table><THead><TR><TH>{tr("Type")}</TH><TH>{tr("Language")}</TH><TH>{tr("Version")}</TH><TH>{tr("Title")}</TH><TH>{tr("Placeholders")}</TH><TH>{tr("Status")}</TH><TH /></TR></THead>
         <TBody>{data?.map((t) => <TR key={t.id}><TD className="font-medium">{t.doc_type}</TD><TD>{t.language}</TD><TD>v{t.version}</TD>
           <TD>{t.title}{t.has_logo && <Badge className="ml-1">logo</Badge>}</TD>
           <TD className="text-xs text-muted-foreground">{t.placeholders_used.length ? t.placeholders_used.join(", ") : "—"}</TD><TD><StatusBadge status={t.status} /></TD>
           <TD className="space-x-1 text-right whitespace-nowrap">
-            <Button size="sm" variant="ghost" onClick={() => showPreview(t)}><Eye /> Preview</Button>
-            {can("template.manage") && <Button size="sm" variant="ghost" onClick={() => setEdit({ ...t, id: undefined, status: undefined })}>New version from this</Button>}
-            {t.status === "DRAFT" && t.is_mine && can("template.manage") && <Button size="sm" variant="ghost" onClick={() => { setLogoFor(t.id); fileRef.current?.click(); }}><ImagePlus /> Logo</Button>}
-            {t.status === "DRAFT" && !t.is_mine && can("template.manage") && <Button size="sm" onClick={async () => { try { await api.post(`/document-templates/${t.id}/activate`); toast.success("Activated"); reload(); } catch (e) { toast.error(errorMessage(e)); } }}>Activate</Button>}
-            {t.status === "DRAFT" && t.is_mine && <span className="text-xs text-muted-foreground">awaiting another user</span>}
+            <Button size="sm" variant="ghost" onClick={() => showPreview(t)}><Eye /> {tr("Preview")}</Button>
+            {can("template.manage") && <Button size="sm" variant="ghost" onClick={() => setEdit({ ...t, id: undefined, status: undefined })}>{tr("New version from this")}</Button>}
+            {t.status === "DRAFT" && t.is_mine && can("template.manage") && <Button size="sm" variant="ghost" onClick={() => { setLogoFor(t.id); fileRef.current?.click(); }}><ImagePlus /> {tr("Logo")}</Button>}
+            {t.status === "DRAFT" && !t.is_mine && can("template.manage") && <Button size="sm" onClick={async () => { try { await api.post(`/document-templates/${t.id}/activate`); toast.success("Activated"); reload(); } catch (e) { toast.error(errorMessage(e)); } }}>{tr("Activate")}</Button>}
+            {t.status === "DRAFT" && t.is_mine && <span className="text-xs text-muted-foreground">{tr("awaiting another user")}</span>}
           </TD></TR>)}</TBody></Table></Card>
 
-      <Dialog open={!!edit} onOpenChange={(o) => !o && setEdit(null)}><DialogContent wide title="New template version">
+      <Dialog open={!!edit} onOpenChange={(o) => !o && setEdit(null)}><DialogContent wide title={tr("New template version")}>
         {edit && <><div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Type"><NativeSelect value={edit.doc_type} onChange={(e) => setEdit({ ...edit, doc_type: e.target.value })}>{TYPES.map((t) => <option key={t}>{t}</option>)}</NativeSelect></Field>
-          <Field label="Language"><NativeSelect value={edit.language} onChange={(e) => setEdit({ ...edit, language: e.target.value })}><option value="en">English</option><option value="km">Khmer</option></NativeSelect></Field>
-          <Field label="Title"><Input value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} /></Field></div>
-          <Field label="Legal text (owner-supplied)" hint="Printed as plain text under “Terms”, marked as owner-supplied with this version number."><Textarea ref={legalRef} rows={8} value={edit.legal_text} onChange={(e) => setEdit({ ...edit, legal_text: e.target.value })} /></Field>
-          {!!phs?.length && <div className="flex flex-wrap gap-1"><span className="mr-1 text-xs text-muted-foreground">Insert:</span>{phs.map((p) => <button key={p.name} type="button" title={p.description}
+          <Field label={tr("Type")}><NativeSelect value={edit.doc_type} onChange={(e) => setEdit({ ...edit, doc_type: e.target.value })}>{TYPES.map((t) => <option key={t}>{t}</option>)}</NativeSelect></Field>
+          <Field label={tr("Language")}><NativeSelect value={edit.language} onChange={(e) => setEdit({ ...edit, language: e.target.value })}><option value="en">{tr("English")}</option><option value="km">{tr("Khmer")}</option></NativeSelect></Field>
+          <Field label={tr("Title")}><Input value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} /></Field></div>
+          <Field label={tr("Legal text (owner-supplied)")} hint="Printed as plain text under “Terms”, marked as owner-supplied with this version number."><Textarea ref={legalRef} rows={8} value={edit.legal_text} onChange={(e) => setEdit({ ...edit, legal_text: e.target.value })} /></Field>
+          {!!phs?.length && <div className="flex flex-wrap gap-1"><span className="mr-1 text-xs text-muted-foreground">{tr("Insert:")}</span>{phs.map((p) => <button key={p.name} type="button" title={p.description}
             className="cursor-pointer rounded border px-1.5 py-0.5 font-mono text-[11px] hover:bg-accent" onClick={() => insert(p.token)}>{p.token}</button>)}</div>}
-          <Field label="Footer"><Input value={edit.footer_text} onChange={(e) => setEdit({ ...edit, footer_text: e.target.value })} /></Field>
-          <p className="text-xs text-muted-foreground">Save the draft, then preview it and add a logo. Another user with template permission reviews the preview and activates it.</p>
-          <div className="flex justify-end"><Button disabled={!edit.title} onClick={async () => { try { await api.post("/document-templates", { doc_type: edit.doc_type, language: edit.language, title: edit.title, legal_text: edit.legal_text ?? "", footer_text: edit.footer_text ?? "" }); setEdit(null); reload(); toast.success("Draft created — another user must activate it"); } catch (e) { toast.error(errorMessage(e)); } }}>Save draft</Button></div></>}
+          <Field label={tr("Footer")}><Input value={edit.footer_text} onChange={(e) => setEdit({ ...edit, footer_text: e.target.value })} /></Field>
+          <p className="text-xs text-muted-foreground">{tr("Save the draft, then preview it and add a logo. Another user with template permission reviews the preview and activates it.")}</p>
+          <div className="flex justify-end"><Button disabled={!edit.title} onClick={async () => { try { await api.post("/document-templates", { doc_type: edit.doc_type, language: edit.language, title: edit.title, legal_text: edit.legal_text ?? "", footer_text: edit.footer_text ?? "" }); setEdit(null); reload(); toast.success("Draft created — another user must activate it"); } catch (e) { toast.error(errorMessage(e)); } }}>{tr("Save draft")}</Button></div></>}
       </DialogContent></Dialog>
 
       <Dialog open={!!preview} onOpenChange={(o) => !o && setPreview(null)}><DialogContent wide title={preview ? `${preview.t.doc_type} v${preview.t.version} (${preview.t.language}) — specimen` : ""}>
         {preview && <>
-          <p className="text-xs text-muted-foreground">Specimen data only. Nothing is numbered, stored or added to the document register. The PDF shows the exact print layout.</p>
-          <iframe title="Template preview" sandbox="" srcDoc={preview.html} className="h-[60vh] w-full rounded-md border bg-white" />
-          <div className="flex justify-end"><Button variant="outline" onClick={() => pdf(preview.t)}><FileDown /> Specimen PDF</Button></div></>}
+          <p className="text-xs text-muted-foreground">{tr("Specimen data only. Nothing is numbered, stored or added to the document register. The PDF shows the exact print layout.")}</p>
+          <iframe title={tr("Template preview")} sandbox="" srcDoc={preview.html} className="h-[60vh] w-full rounded-md border bg-white" />
+          <div className="flex justify-end"><Button variant="outline" onClick={() => pdf(preview.t)}><FileDown /> {tr("Specimen PDF")}</Button></div></>}
       </DialogContent></Dialog>
     </>
   );

@@ -1,7 +1,7 @@
 "use client";
 /** Reusable building blocks (SRS §10.4): page header, data table, status badges, money, calculation breakdown,
  * confirmation dialog, form field, filter bar, empty/error states, definition list. */
-import { t as tr } from "@/lib/i18n";
+import { t as tr, ts } from "@/lib/i18n";
 import Link from "next/link";
 import { cloneElement, isValidElement, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { type ColumnDef, flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
@@ -159,7 +159,7 @@ export function DataTable<T>({ path, query, columns, empty, rowHref, pageSize = 
           </TBody>
         </Table>)}
       <div className="flex items-center justify-between border-t bg-muted/20 px-4 py-2.5 text-xs text-muted-foreground">
-        <span>{data ? <><b className="font-semibold text-foreground tabular">{data.total.toLocaleString()}</b> record{data.total === 1 ? "" : "s"}</> : " "}{loading && data && <Loader2 className="ml-2 inline size-3 animate-spin" />}</span>
+        <span>{data ? <><b className="font-semibold text-foreground tabular">{data.total.toLocaleString()}</b> {t(data.total === 1 ? "record" : "records")}</> : " "}{loading && data && <Loader2 className="ml-2 inline size-3 animate-spin" />}</span>
         <div className="flex items-center gap-2">
           <span>{t("Page {page} of {pages}", { page, pages })}</span>
           <Button size="icon" variant="outline" className="size-7" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label={tr("Previous page")}><ChevronLeft /></Button>
@@ -202,7 +202,7 @@ export function QuoteBreakdown({ q, cash }: { q: Quote; cash?: boolean }) {
         {!/^0(\.0+)?$/.test(q.credit_held) && <tr><td className="text-muted-foreground">{tr("Customer credit held (refundable)")}</td><td className="text-right"><Money value={q.credit_held} currency={q.currency} /></td></tr>}
       </tbody></table>
       <details className="rounded-md bg-muted/50 px-3 py-2 text-xs"><summary className="cursor-pointer font-medium">{tr("How this was calculated")}</summary>
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">{q.explanation.map((e, i) => <li key={i}>{e}</li>)}</ul></details>
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">{q.explanation.map((e, i) => <li key={i}>{ts(e)}</li>)}</ul></details>
     </div>
   );
 }

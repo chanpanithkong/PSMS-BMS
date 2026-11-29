@@ -13,6 +13,19 @@ x-backend-env: &backend-env
   SESSION_IDLE_MINUTES: ${SESSION_IDLE_MINUTES:-15}
   EXPOSE_DOCS: ${EXPOSE_DOCS:-false}
   FILE_STORAGE_PATH: /var/lib/psms/files
+  PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+  EMAIL_BACKEND: ${EMAIL_BACKEND:-none}
+  EMAIL_FROM: ${EMAIL_FROM:-}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
+  SMS_BACKEND: ${SMS_BACKEND:-none}
+  SMS_WEBHOOK_URL: ${SMS_WEBHOOK_URL:-}
+  SMS_WEBHOOK_TOKEN: ${SMS_WEBHOOK_TOKEN:-}
+  SMS_SENDER: ${SMS_SENDER:-}
+  MESSAGE_FILE_DIR: /var/lib/psms/files/outbox
 
 services:
   db:
@@ -70,6 +83,26 @@ services:
       - "${PSMS_BIND:-127.0.0.1}:${PSMS_HTTP_PORT:-3000}:3000"
     depends_on:
       backend:
+        condition: service_healthy
+
+  # HTTPS front door (NFR-SEC-005), optional: docker compose --profile tls up -d
+  # Put the certificate in ./certs/tls.crt and ./certs/tls.key (python scripts/make-cert.py makes a self-signed one
+  # for testing), set SECURE_COOKIES=true and PUBLIC_BASE_URL=https://<host> in .env, and publish only this service.
+  proxy:
+    image: psms-frontend:latest
+    profiles: ["tls"]
+    restart: unless-stopped
+    command: ["node", "tls-proxy.mjs"]
+    environment:
+      UPSTREAM: http://frontend:3000
+      PUBLIC_HTTPS_PORT: ${PSMS_HTTPS_PORT:-443}
+    volumes:
+      - ./certs:/certs:ro
+    ports:
+      - "${PSMS_TLS_BIND:-0.0.0.0}:${PSMS_HTTPS_PORT:-443}:8443"
+      - "${PSMS_TLS_BIND:-0.0.0.0}:${PSMS_HTTP_REDIRECT_PORT:-80}:8080"
+    depends_on:
+      frontend:
         condition: service_healthy
 
 volumes:

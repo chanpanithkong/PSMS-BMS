@@ -45,7 +45,12 @@ docker compose -f compose.yaml -f compose.dev.yaml up --build
 5. Replace placeholder legal text in *Documents → Templates* with owner/legal-approved wording.
 
 ## 4. Production checklist
-* Put a TLS reverse proxy (Caddy, nginx, IIS ARR) in front of port 3000, set `SECURE_COOKIES=true`, keep `PSMS_BIND=127.0.0.1`.
+* HTTPS: put the certificate in `certs/tls.crt` + `certs/tls.key` and run `docker compose --profile tls up -d` (or use your own
+  TLS reverse proxy in front of port 3000). Set `SECURE_COOKIES=true`, keep `PSMS_BIND=127.0.0.1`.
+* Email/SMS (optional): set `PUBLIC_BASE_URL`, `EMAIL_BACKEND=smtp` with `SMTP_*`, and/or `SMS_BACKEND=webhook` with
+  `SMS_WEBHOOK_*` (see `.env.example`). Self-service password reset appears on the sign-in page only when email works.
+  Customer reminders also need the owner-approved policy `notify.customer_reminders`. Check *Administration → Outgoing messages*.
+* Encrypted backups: create a backup key (docs/BACKUP_RESTORE.md) and keep it outside this folder.
 * Keep `EXPOSE_DOCS=false`; the API and database ports are not published.
 * Schedule backups (docs/BACKUP_RESTORE.md) and test a restore.
 * Never run `app.seed_demo` on production (it refuses when `APP_ENV=production`).

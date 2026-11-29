@@ -31,6 +31,22 @@ TEMPLATES = {
     "RECONCILIATION": "Cash Reconciliation Report",
     "REFUND_RECEIPT": "Refund Receipt",
 }
+TEMPLATES_KM = {
+    "CONTRACT": "កិច្ចសន្យាបញ្ចាំ",
+    "TICKET": "សំបុត្របញ្ចាំ",
+    "LOAN_RECEIPT": "បង្កាន់ដៃបើកប្រាក់កម្ចី",
+    "PAYMENT_RECEIPT": "បង្កាន់ដៃបង់ប្រាក់",
+    "RENEWAL": "កិច្ចព្រមព្រៀងបន្ត",
+    "REDEMPTION_RECEIPT": "បង្កាន់ដៃលោះ",
+    "NOTICE": "សេចក្ដីជូនដំណឹងដល់អតិថិជន",
+    "STATEMENT": "របាយការណ៍កិច្ចសន្យា",
+    "CUSTOMER_STATEMENT": "របាយការណ៍គណនីអតិថិជន",
+    "DISPOSAL_RECEIPT": "បង្កាន់ដៃប្រាក់ចំណូលពីការលក់ចេញ",
+    "RECONCILIATION": "របាយការណ៍ផ្ទៀងផ្ទាត់សាច់ប្រាក់",
+    "REFUND_RECEIPT": "បង្កាន់ដៃសងប្រាក់វិញ",
+}
+PLACEHOLDER_LEGAL_KM = ("[តម្រូវឱ្យមានលក្ខខណ្ឌផ្លូវច្បាប់ដែលផ្ដល់ដោយម្ចាស់ហាង។ អត្ថបទជំនួសនេះមិនទាន់ត្រូវបានពិនិត្យដោយទីប្រឹក្សាច្បាប់ទេ "
+                        "(OQ-03)។ សូមជំនួសតាមរយៈ ការកំណត់ → គំរូឯកសារ មុនពេលប្រើប្រាស់ក្នុងប្រតិបត្តិការ។]")
 PLACEHOLDER_LEGAL = ("[Owner-supplied legal terms required. This placeholder has not been reviewed by the legal adviser "
                      "(OQ-03). Replace via Settings → Document templates before operational use.]")
 
@@ -64,11 +80,14 @@ def seed(db) -> dict:
     db.flush()
     from app.services import settings as settings_svc
     settings_svc.seed(db)
-    for doc_type, title in TEMPLATES.items():
-        if not db.execute(select(DocumentTemplate.id).where(DocumentTemplate.doc_type == doc_type)).first():
-            db.add(DocumentTemplate(doc_type=doc_type, language="en", version=1, title=title,
-                                    legal_text=PLACEHOLDER_LEGAL if doc_type in ("CONTRACT", "TICKET", "RENEWAL", "NOTICE") else "",
-                                    footer_text="", status="ACTIVE"))
+    for lang, titles, legal in (("en", TEMPLATES, PLACEHOLDER_LEGAL), ("km", TEMPLATES_KM, PLACEHOLDER_LEGAL_KM)):
+        for doc_type, title in titles.items():
+            if not db.execute(select(DocumentTemplate.id).where(DocumentTemplate.doc_type == doc_type,
+                                                                DocumentTemplate.language == lang)).first():
+                db.add(DocumentTemplate(doc_type=doc_type, language=lang, version=1, title=title,
+                                        legal_text=legal if doc_type in ("CONTRACT", "TICKET", "RENEWAL", "NOTICE") else "",
+                                        footer_text="", status="ACTIVE"))
+                out.setdefault("templates", []).append(f"{doc_type}/{lang}")
     admin = db.execute(select(User).where(User.username == s.initial_admin_username)).scalar_one_or_none()
     if admin is None:
         pw = s.initial_admin_password

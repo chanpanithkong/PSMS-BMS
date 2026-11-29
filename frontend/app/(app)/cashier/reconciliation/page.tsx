@@ -17,8 +17,8 @@ export default function Reconciliation() {
         description={tr("Expected = opening + Σ in − Σ out; difference = counted − expected (RPT-12). Cash payments posted per session must equal session receipts.")}
         actions={<Input type="date" className="w-44" value={date} onChange={(e) => setDate(e.target.value)} aria-label={tr("Business date")} />} />
       {error && <ErrorState error={error} retry={reload} />}
-      <Section title={`Sessions on ${date}`}>
-        {!data?.rows.length ? <EmptyState title={tr("No sessions on this date")} /> : <Table><THead><TR>{["Session", "Cashier", "Opening", "Receipts", "Disbursed", "Refunds/reversals", "Transfers in", "Transfers out", "Expected", "Counted", "Difference", "Status", "Approval", "Cash payments posted"].map((h) => <TH key={h}>{h}</TH>)}</TR></THead>
+      <Section title={tr("Sessions on {date}", { date })}>
+        {!data?.rows.length ? <EmptyState title={tr("No sessions on this date")} /> : <Table><THead><TR>{["Session", "Cashier", "Opening", "Receipts", "Disbursed", "Refunds/reversals", "Transfers in", "Transfers out", "Expected", "Counted", "Difference", "Status", "Approval", "Cash payments posted"].map((h) => <TH key={h}>{tr(h)}</TH>)}</TR></THead>
           <TBody>{data.rows.map((r) => <TR key={r.session} className={r.difference && r.difference !== "0.0000" ? "bg-warning/5" : ""}>
             <TD className="font-medium">{r.session}</TD><TD>{r.cashier}</TD>
             {["opening", "receipts", "disbursements", "refunds_reversals", "transfers_in", "transfers_out", "expected", "counted", "difference"].map((k) => <TD key={k} className="text-right"><Money value={r[k]} currency={r.currency} /></TD>)}

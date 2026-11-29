@@ -82,3 +82,44 @@ class DailyEvaluation(IdMixin, CreatedMixin, Base):
     integrity: Mapped[dict | None] = mapped_column(JSONB)
     triggered_by: Mapped[str] = mapped_column(String(20))
     __table_args__ = (UniqueConstraint("branch_id", "business_date", name="uq_daily_evaluation"),)
+
+
+class OutboundMessage(IdMixin, CreatedMixin, Base):
+    """Outgoing email/SMS (FR-DOC-009, FR-MAT-003, FR-AUTH-004): queued in the transaction that causes it and sent by
+    the worker, so a provider outage never blocks a posting. The row is the delivery log."""
+    __tablename__ = "outbound_messages"
+    __table_args__ = (UniqueConstraint("dedupe_key", name="uq_outbound_dedupe"),
+                      Index("ix_outbound_customer_id", "customer_id"), Index("ix_outbound_contract_id", "contract_id"),
+                      Index("ix_outbound_queue", "status", "run_after"))
+    branch_id: Mapped[uuid.UUID | None] = uuid_fk("branches.id", nullable=True)
+    channel: Mapped[str] = mapped_column(String(10))                 # EMAIL | SMS
+    purpose: Mapped[str] = mapped_column(String(40))                 # PASSWORD_RESET | MATURITY_REMINDER | DOCUMENT
+    recipient: Mapped[str] = mapped_column(String(200))
+    subject: Mapped[str | None] = mapped_column(String(300))
+    body: Mapped[str] = mapped_column(Text)
+    language: Mapped[str] = mapped_column(String(2), default="en")
+    customer_id: Mapped[uuid.UUID | None] = uuid_fk("customers.id", nullable=True)
+    user_id: Mapped[uuid.UUID | None] = uuid_fk("users.id", nullable=True)
+    contract_id: Mapped[uuid.UUID | None] = uuid_fk("pawn_contracts.id", nullable=True)
+    document_id: Mapped[uuid.UUID | None] = uuid_fk("document_records.id", nullable=True)
+    attachment_file_id: Mapped[uuid.UUID | None] = uuid_fk("stored_files.id", nullable=True)
+    dedupe_key: Mapped[str | None] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(12), default="QUEUED")  # QUEUED | SENT | FAILED
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    run_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_error: Mapped[str | None] = mapped_column(Text)
+    provider_reference: Mapped[str | None] = mapped_column(String(200))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    queued_by: Mapped[uuid.UUID | None] = uuid_fk("users.id", nullable=True)
+
+
+class PasswordResetToken(IdMixin, CreatedMixin, Base):
+    """Self-service reset link (FR-AUTH-004): only a hash of the token is stored; single use, time-limited."""
+    __tablename__ = "password_reset_tokens"
+    __table_args__ = (UniqueConstraint("token_hash", name="uq_reset_token_hash"),)
+    user_id: Mapped[uuid.UUID] = uuid_fk("users.id", index=True)
+    token_hash: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    requested_ip: Mapped[str | None] = mapped_column(String(64))
+

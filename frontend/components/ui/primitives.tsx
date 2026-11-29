@@ -1,9 +1,9 @@
 "use client";
-import { t } from "@/lib/i18n";
+import { t, t as tr } from "@/lib/i18n";
 import * as React from "react";
 import { Checkbox as CheckboxPrimitive, Dialog as DialogPrimitive, DropdownMenu as DM, Label as LabelPrimitive, Tabs as TabsPrimitive, Tooltip as TooltipPrimitive } from "radix-ui";
 import { Check, X } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, label } from "@/lib/utils";
 
 /* ------------------------------------------------------------------ form controls */
 
@@ -22,7 +22,22 @@ export function Textarea({ className, ...props }: React.ComponentProps<"textarea
 export function NativeSelect({ className, children, ...props }: React.ComponentProps<"select">) {
   return <select data-slot="select" className={cn(
     "flex h-9 w-full rounded-md border border-input bg-card px-2.5 text-sm shadow-xs focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 focus-visible:outline-none disabled:opacity-50 aria-invalid:border-destructive",
-    className)} {...props}>{children}</select>;
+    className)} {...props}>{translateOptions(children)}</select>;
+}
+
+/** Option labels follow the interface language (FR-DOC-010). A bare code such as `IN_GRACE` keeps its value and is shown
+ * through the same label as the status badges; plain text is looked up as it is. */
+function translateOptions(children: React.ReactNode): React.ReactNode {
+  return React.Children.map(children, (c) => {
+    if (!React.isValidElement(c)) return c;
+    const el = c as React.ReactElement<{ children?: React.ReactNode; value?: unknown }>;
+    if (el.type === React.Fragment) return React.cloneElement(el, {}, translateOptions(el.props.children));
+    if (el.type !== "option" || typeof el.props.children !== "string") return el;
+    const text = el.props.children;
+    const shown = /^[A-Z][A-Z0-9_]+$/.test(text) ? t(label(text)) : t(text);
+    if (shown === text) return el;
+    return React.cloneElement(el, { value: el.props.value ?? text }, shown);
+  });
 }
 
 export function Label({ className, ...props }: React.ComponentProps<typeof LabelPrimitive.Root>) {
@@ -137,7 +152,7 @@ export function DialogContent({ className, children, title, description, wide, .
             : <DialogPrimitive.Description className="sr-only">{title}</DialogPrimitive.Description>}
         </div>
         {children}
-        <DialogPrimitive.Close className="absolute top-4 right-4 rounded-sm opacity-70 hover:opacity-100" aria-label="Close"><X className="size-4" /></DialogPrimitive.Close>
+        <DialogPrimitive.Close className="absolute top-4 right-4 rounded-sm opacity-70 hover:opacity-100" aria-label={tr("Close")}><X className="size-4" /></DialogPrimitive.Close>
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   );

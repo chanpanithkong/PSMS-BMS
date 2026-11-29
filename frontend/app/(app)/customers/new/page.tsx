@@ -19,7 +19,7 @@ const schema = z.object({
   date_of_birth: z.string().optional(), gender: z.string().optional(), nationality: z.string().optional(),
   address: z.string().optional(), occupation: z.string().optional(), notes: z.string().optional(),
   preferred_language: z.enum(["en", "km"]),
-  contacts: z.array(z.object({ type: z.string(), value: z.string().min(3, "Enter a value"), is_primary: z.boolean(), consent_sms: z.boolean() })).min(1),
+  contacts: z.array(z.object({ type: z.string(), value: z.string().min(3, "Enter a value"), is_primary: z.boolean(), consent_sms: z.boolean(), consent_email: z.boolean() })).min(1),
   identifications: z.array(z.object({
     id_type: z.string().min(2, "Choose a type"), id_number: z.string().min(3, "Enter the number"), issuer: z.string().optional(),
     issue_date: z.string().optional(), expiry_date: z.string().optional(), verified: z.boolean(), verification_method: z.string().optional(),
@@ -41,7 +41,7 @@ export default function NewCustomer() {
   const idTypes = runtime?.id_types ?? [];
   const { register, control, handleSubmit, formState: { errors, isSubmitting } } = useForm<F>({
     resolver: zodResolver(schema),
-    defaultValues: { preferred_language: "en", contacts: [{ type: "MOBILE", value: "", is_primary: true, consent_sms: false }], identifications: [] },
+    defaultValues: { preferred_language: "en", contacts: [{ type: "MOBILE", value: "", is_primary: true, consent_sms: false, consent_email: false }], identifications: [] },
   });
   const contacts = useFieldArray({ control, name: "contacts" });
   const idents = useFieldArray({ control, name: "identifications" });
@@ -104,7 +104,7 @@ export default function NewCustomer() {
         </div>
         <div className="space-y-4">
           <Section title={tr("Contacts")} description={tr("Exactly one primary phone is required.")}
-            actions={<Button type="button" size="sm" variant="outline" aria-label={tr("Add contact")} onClick={() => contacts.append({ type: "PHONE", value: "", is_primary: false, consent_sms: false })}><Plus /></Button>}>
+            actions={<Button type="button" size="sm" variant="outline" aria-label={tr("Add contact")} onClick={() => contacts.append({ type: "PHONE", value: "", is_primary: false, consent_sms: false, consent_email: false })}><Plus /></Button>}>
             {contacts.fields.map((f, i) => (
               <div key={f.id} className="mb-3 space-y-2 rounded-lg border p-3">
                 <div className="flex gap-2">
@@ -115,6 +115,7 @@ export default function NewCustomer() {
                 <div className="flex gap-4 text-xs">
                   <label className="flex items-center gap-1.5"><input type="checkbox" {...register(`contacts.${i}.is_primary`)} /> {tr("Primary")}</label>
                   <label className="flex items-center gap-1.5"><input type="checkbox" {...register(`contacts.${i}.consent_sms`)} /> {tr("SMS consent")}</label>
+                  <label className="flex items-center gap-1.5"><input type="checkbox" {...register(`contacts.${i}.consent_email`)} /> {tr("Email consent")}</label>
                 </div>
               </div>))}
           </Section>

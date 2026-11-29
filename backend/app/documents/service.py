@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.audit import audit
 from app.core.context import Actor
 from app.core.errors import ApiError, not_found
+from app.core.i18n import tr
 from app.core.money import quantum
 from app.core.numbering import next_number
 from app.documents import placeholders
@@ -38,9 +39,43 @@ def _template(db: Session, doc_type: str, language: str) -> DocumentTemplate | N
                                                   DocumentTemplate.status == "ACTIVE")).scalar_one_or_none()
 
 
-def _branch(db: Session, branch_id) -> dict:
+def _branch(db: Session, branch_id, language: str = "en") -> dict:
     b = db.get(Branch, branch_id)
-    return {"name": b.name_en, "address": b.address, "phone": b.phone, "code": b.code}
+    name = b.name_km if language == "km" and b.name_km else b.name_en
+    return {"name": name, "address": b.address, "phone": b.phone, "code": b.code}
+
+
+def document_language(db: Session, contract_id=None) -> str:
+    """Documents follow the customer's preferred language (FR-DOC-010); English when unknown."""
+    c = db.get(PawnContract, contract_id) if contract_id else None
+    cust = db.get(Customer, c.customer_id) if c else None
+    return cust.preferred_language if cust and cust.preferred_language in ("en", "km") else "en"
+
+
+def _localise(sections: list, signatures: list | None, lang: str) -> tuple[list, list | None]:
+    """Headings, labels, table headers and signature captions in the document language; values stay as recorded."""
+    if lang == "en":
+        return sections, signatures
+    out = []
+    for sec in sections:
+        sec = dict(sec)
+        if sec.get("title"):
+            sec["title"] = tr(sec["title"], lang)
+        if sec.get("kv"):
+            sec["kv"] = [(tr(k, lang), tr(v, lang) if v in ("Yes", "No", "Yes — approved", "Not recorded") else v) for k, v in sec["kv"]]
+        if sec.get("table"):
+            tbl = dict(sec["table"])
+            tbl["headers"] = [tr(h, lang) for h in tbl.get("headers", [])]
+            if tbl.get("total"):
+                tbl["total"] = [tr(c, lang) if c == "Total" else c for c in tbl["total"]]
+            tbl["rows"] = [[tr(c, lang) if isinstance(c, str) and c in COMPONENT_LABEL.values() else c for c in r] for r in tbl.get("rows", [])]
+            sec["table"] = tbl
+        if sec.get("text"):
+            sec["text"] = tr(sec["text"], lang)
+        if sec.get("lines"):
+            sec["lines"] = [tr(x, lang) for x in sec["lines"]]
+        out.append(sec)
+    return out, [tr(x, lang) for x in signatures] if signatures else signatures
 
 
 def _logo(db: Session, tpl: DocumentTemplate) -> str | None:
@@ -69,13 +104,19 @@ def _values(db: Session, branch: dict, number: str, business_date, contract_id) 
 def layout(db: Session, tpl: DocumentTemplate, *, branch: dict, number: str, values: dict, title: str | None,
            sections: list, signatures: list | None, barcode: str | None, language: str, page_size: str,
            stamp: str | None, illustrative: bool) -> str:
-    return render_html("document.html", title=title or tpl.title, language=language, branch=branch,
+    sections, signatures = _localise(sections, signatures, language)
+    L = {k: tr(k, language) for k in ("No.", "Template", "Terms", "COPY", "SPECIMEN", "ILLUSTRATIVE PRODUCT — terms have not been approved by the business owner. Not for operational use.")}
+    L["owner_terms"] = tr(f"Owner-supplied terms · {tpl.doc_type} template version {tpl.version} ({tpl.language})", language)
+    L["page"] = "ទំព័រ " if language == "km" else "Page "
+    L["of"] = " នៃ " if language == "km" else " of "
+    return render_html("document.html", title=tr(title or tpl.title, language), language=language, branch=branch, L=L,
+                       stamp_text=tr(stamp, language) if stamp else None,
                        document_number=number, generated_at=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
                        template_version=tpl.version, doc_type=tpl.doc_type, sections=sections, signatures=signatures,
                        barcode=barcode_svg(barcode).decode() if barcode else None,
                        legal_text=placeholders.fill(tpl.legal_text, values),
                        footer_text=placeholders.fill(tpl.footer_text, values), logo=_logo(db, tpl),
-                       page_size=page_size, stamp=stamp, illustrative=illustrative)
+                       page_size=page_size, stamp=stamp, illustrative=illustrative, tr=lambda x: tr(x, language))
 
 
 SPECIMEN = {"contract_number": "PC-01-SPECIMEN", "ticket_number": "PT-01-SPECIMEN", "customer_name": "Specimen Customer",
@@ -85,7 +126,7 @@ SPECIMEN = {"contract_number": "PC-01-SPECIMEN", "ticket_number": "PT-01-SPECIME
 def preview(db: Session, actor: Actor, tpl: DocumentTemplate) -> str:
     """FR-DOC-001: the template version laid out with specimen data, stamped SPECIMEN. Nothing is numbered, stored
     or registered."""
-    branch = _branch(db, actor.branch_id)
+    branch = _branch(db, actor.branch_id, tpl.language)
     values = {**_values(db, branch, "SPECIMEN", actor.business_date, None), **SPECIMEN}
     sections = [{"title": "Specimen details", "kv": [("Contract", SPECIMEN["contract_number"]),
                                                      ("Customer", SPECIMEN["customer_name"]),
@@ -113,13 +154,15 @@ def _items_table(db: Session, contract_id) -> dict:
 
 def generate(db: Session, actor: Actor, doc_type: str, *, branch_id, contract_id=None, entity_type=None, entity_id=None,
              title: str | None = None, sections: list, signatures: list | None = None, barcode: str | None = None,
-             snapshot: dict, language: str = "en", page_size: str = "A4", stamp: str | None = None,
+             snapshot: dict, language: str | None = None, page_size: str = "A4", stamp: str | None = None,
              illustrative: bool = False, original: DocumentRecord | None = None) -> DocumentRecord:
+    if language is None:
+        language = original.language if original is not None else document_language(db, contract_id)
     tpl = _template(db, doc_type, language)
     if tpl is None:
         raise ApiError(422, "BUSINESS_RULE_VIOLATION", f"No active template for {doc_type}", rule_id="FR-DOC-001")
     number = next_number(db, branch_id, "document", actor.business_date or datetime.now(timezone.utc).date())
-    branch = _branch(db, branch_id)
+    branch = _branch(db, branch_id, language)
     html = layout(db, tpl, branch=branch, number=number,
                   values=_values(db, branch, number, actor.business_date, contract_id), title=title, sections=sections,
                   signatures=signatures, barcode=barcode, language=language, page_size=page_size, stamp=stamp,
@@ -275,7 +318,7 @@ def release_doc(db: Session, actor: Actor, release_id: uuid.UUID, reprint_of: di
                     snapshot={"release_number": rel.release_number, "items": [r[0] for r in _items_table(db, c.id)["rows"]]})
 
 
-def notice_doc(db: Session, actor: Actor, notice_id: uuid.UUID, language: str = "en", reprint_of: dict | None = None) -> DocumentRecord:
+def notice_doc(db: Session, actor: Actor, notice_id: uuid.UUID, language: str | None = None, reprint_of: dict | None = None) -> DocumentRecord:
     from app.services import contracts as contracts_svc
     n = db.get(CustomerNotice, notice_id)
     c = db.get(PawnContract, n.contract_id)
@@ -359,7 +402,7 @@ BUILDERS = {
     "documents.payment": lambda db, a, p: payment_doc(db, a, uuid.UUID(p["payment_id"])),
     "documents.renewal": lambda db, a, p: renewal_doc(db, a, uuid.UUID(p["renewal_id"])),
     "documents.release": lambda db, a, p: release_doc(db, a, uuid.UUID(p["release_id"])),
-    "documents.notice": lambda db, a, p: notice_doc(db, a, uuid.UUID(p["notice_id"]), p.get("language", "en")),
+    "documents.notice": lambda db, a, p: notice_doc(db, a, uuid.UUID(p["notice_id"]), p.get("language")),
     "documents.disposal": lambda db, a, p: disposal_doc(db, a, uuid.UUID(p["disposal_id"])),
     "documents.refund": lambda db, a, p: refund_doc(db, a, uuid.UUID(p["refund_id"])),
 }

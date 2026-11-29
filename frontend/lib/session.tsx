@@ -7,7 +7,7 @@ import { type Lang, setCurrentLang } from "@/lib/i18n";
 export interface Me {
   id: string; username: string; display_name: string; email: string | null; roles: string[]; permissions: string[];
   must_change_password: boolean; preferred_language: Lang;
-  branch: { id: string; code: string; name: string; default_currency: string };
+  branch: { id: string; code: string; name: string; name_km?: string | null; default_currency: string };
   business_date: string; session_idle_minutes: number;
 }
 
@@ -54,7 +54,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { refresh(); }, [refresh]);
 
   useEffect(() => {
-    const onUnauth = () => { setMe(null); if (!path.startsWith("/login")) router.replace(`/login?next=${encodeURIComponent(path)}`); };
+    const onUnauth = () => { setMe(null); if (!/^\/(login|forgot-password|reset-password)/.test(path)) router.replace(`/login?next=${encodeURIComponent(path)}`); };
     const onPw = () => router.replace("/account/password");
     window.addEventListener("psms:unauthenticated", onUnauth);
     window.addEventListener("psms:password-change", onPw);

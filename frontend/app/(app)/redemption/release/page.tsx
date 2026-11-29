@@ -45,7 +45,7 @@ function Release() {
         <div className="space-y-4 xl:col-span-3">
           <Section title={tr("Find contract")}><ContractLookup onFound={(x) => { setC(x); setDone(null); key.current = newKey(); }} initialId={sp.get("contract")} />{c && <div className="mt-3"><ContractCard c={c} /></div>}</Section>
           {r && <Section title={tr("Release readiness")}>
-            <p className="mb-2 text-sm">{tr("Outstanding balance:")} <Money value={r.outstanding} currency={c?.currency} className="font-semibold" />{r.exception_approved && <span className="ml-2"><StatusBadge status="APPROVED" /> exception</span>}</p>
+            <p className="mb-2 text-sm">{tr("Outstanding balance:")} <Money value={r.outstanding} currency={c?.currency} className="font-semibold" />{r.exception_approved && <span className="ml-2"><StatusBadge status="APPROVED" /> {tr("exception")}</span>}</p>
             {r.blockers.length > 0 ? <RuleList items={r.blockers.map((b) => ({ ...b, ok: false }))} /> : <p className="text-sm text-success">{tr("Ready for release.")}</p>}
             {sameUser && <Alert tone="danger" className="mt-3">{tr("You received the redemption payment for this contract. Another custodian must release the items (BR-AUT-003).")}</Alert>}
             {can("item.release.exception.request") && r.blockers.length > 0 && !r.exception_approved && <Button size="sm" variant="outline" className="mt-3" onClick={() => setExc(true)}>{tr("Request exception release (owner approval)")}</Button>}

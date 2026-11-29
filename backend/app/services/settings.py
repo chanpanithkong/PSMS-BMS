@@ -182,6 +182,31 @@ def _forfeiture(v):
     return out
 
 
+def _reminders(v):
+    """FR-MAT-003: {"days_before": [3], "at_maturity": true, "channels": ["SMS", "EMAIL"]}."""
+    if not isinstance(v, dict):
+        raise ValueError("must be an object")
+    unknown = set(v) - {"days_before", "at_maturity", "channels"}
+    if unknown:
+        raise ValueError(f"unknown values: {', '.join(sorted(unknown))}")
+    days = v.get("days_before", [])
+    if not isinstance(days, list) or not all(isinstance(d, int) and not isinstance(d, bool) and 1 <= d <= 60 for d in days):
+        raise ValueError("days_before must be a list of whole days from 1 to 60")
+    out = {"days_before": sorted(set(days)), "at_maturity": _bool(v.get("at_maturity", True)),
+           "channels": _subset(("SMS", "EMAIL"), 1)(v.get("channels", []))}
+    if not out["days_before"] and not out["at_maturity"]:
+        raise ValueError("choose at least one reminder day or at_maturity")
+    return out
+
+
+def _retention(v):
+    """NFR-PRIV-004 (OQ-18): {"customer_years_after_last_activity": 10, "message_days": 365}."""
+    if not isinstance(v, dict) or set(v) != {"customer_years_after_last_activity", "message_days"}:
+        raise ValueError("must be an object with customer_years_after_last_activity and message_days")
+    return {"customer_years_after_last_activity": _int(1, 50)(v["customer_years_after_last_activity"]),
+            "message_days": _int(30, 3650)(v["message_days"])}
+
+
 def _surplus(v):
     if v not in ("HOLD_FOR_CUSTOMER", "PAY_TO_CUSTOMER", "RETAIN_PER_POLICY"):
         raise ValueError("must be HOLD_FOR_CUSTOMER, PAY_TO_CUSTOMER or RETAIN_PER_POLICY")
@@ -316,6 +341,17 @@ CATALOGUE: dict[str, SettingDef] = {d.key: d for d in [
     SettingDef("release.lost_ticket_requires_approval", "POLICY", "Lost-ticket release requires approval",
                "FR-RED-004 AC2.", _bool, None, None, "FR-RED-004", "Business Owner",
                "Lost-ticket releases require an approved exception."),
+    SettingDef("privacy.retention", "POLICY", "Data retention periods",
+               "Customers whose contracts are all closed, with no credit and no activity for this many years, are "
+               "anonymised by an owner-approved retention run; outgoing message text is cleared after the given days. "
+               "Contracts, ledger, payments, custody records, issued documents and the audit trail are always kept.",
+               _retention, None, None, "NFR-PRIV-004, OQ-18", "Business Owner, Legal Adviser, Accountant",
+               "Retention runs are disabled; no customer data is anonymised or removed."),
+    SettingDef("notify.customer_reminders", "POLICY", "Customer maturity reminders (SMS/email)",
+               "Reminders before maturity and on the maturity date, e.g. {\"days_before\": [3], \"at_maturity\": true, "
+               "\"channels\": [\"SMS\", \"EMAIL\"]}. Only customers who consented on that contact are messaged; for the "
+               "others staff get a call task.", _reminders, None, None, "FR-MAT-003, OQ-21", "Business Owner, Legal Adviser",
+               "No customer is messaged; staff get in-app maturity tasks only."),
     SettingDef("forfeiture.policy", "POLICY", "Forfeiture eligibility policy",
                "Days after grace end, required notices, waiting period, recent-payment exclusion, legal check.",
                _forfeiture, None, None, "BR-FOR-001/002, FR-CFG-011, OQ-05", "Business Owner, Legal Adviser",

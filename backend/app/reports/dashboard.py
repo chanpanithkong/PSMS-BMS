@@ -83,11 +83,13 @@ def build(db: Session, actor: Actor) -> dict:
             PawnContract.branch_id.in_(b), ItemRelease.business_date == today, ItemRelease.reversed.is_(False))).scalar(),
             "Item releases recorded today"))
         trend = []
+        start = today - timedelta(days=6)                    # one ranged run of each report, split by business date
+        _, a7, _ = catalogue.rpt04(db, actor, {"date_from": start, "date_to": today})
+        _, p7, _ = catalogue.rpt05(db, actor, {"date_from": start, "date_to": today})
         for i in range(6, -1, -1):
-            d = today - timedelta(days=i)
-            _, a, _ = catalogue.rpt04(db, actor, {"date_from": d, "date_to": d})
-            _, p, _ = catalogue.rpt05(db, actor, {"date_from": d, "date_to": d})
-            trend.append({"date": d.isoformat(), "disbursed": _by_cur(a, "net_disbursed"), "collected": _by_cur(p, "amount")})
+            d = (today - timedelta(days=i)).isoformat()
+            trend.append({"date": d, "disbursed": _by_cur([r for r in a7 if r["date"] == d], "net_disbursed"),
+                          "collected": _by_cur([r for r in p7 if r["date"] == d], "amount")})
         sections["trend"] = trend
     if actor.can("cash.view"):
         sess = db.execute(select(CashierSession).where(CashierSession.branch_id.in_(b),

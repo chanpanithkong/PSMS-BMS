@@ -519,3 +519,24 @@ def mark(body: NotifAction, actor: Actor = Depends(authenticated), db: Session =
             notif.archived_at, notif.read_at = now, notif.read_at or now
         n += 1
     return {"updated": n}
+
+
+class RetentionRunIn(Strict):
+    reason: str = Field(min_length=3, max_length=1000)
+
+
+@router.get("/retention/preview", tags=["Administration"])
+def retention_preview(actor: Actor = Depends(require("privacy.retention.request", "privacy.retention.approve", any_of=True)),
+                      db: Session = Depends(get_db, scope="function")):
+    """NFR-PRIV-004: what a retention run would anonymise today (nothing is changed)."""
+    from app.services import retention
+    return retention.preview(db, actor)
+
+
+@router.post("/retention/runs", status_code=201, tags=["Administration"])
+def retention_request(body: RetentionRunIn, actor: Actor = Depends(require("privacy.retention.request")),
+                      db: Session = Depends(get_db, scope="function")):
+    """Raise a DATA_RETENTION request; the run executes only when the business owner approves it."""
+    from app.services import retention
+    return retention.request_run(db, actor, body.reason)
+

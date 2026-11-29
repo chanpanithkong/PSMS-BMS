@@ -11,3 +11,6 @@ backend/tests/.files/
 .pytest_cache/
 frontend/test-results/
 frontend/playwright-report/
+
+# TLS certificates (scripts/make-cert.py or your CA)
+certs/

@@ -1,3 +1,4 @@
+import { ts } from "@/lib/i18n";
 /**
  * Typed fetch client for the PSMS API. All calls go to same-origin /api/v1, proxied server-side to FastAPI so the
  * HttpOnly session cookie stays first-party. State-changing requests send the CSRF token; financial requests send
@@ -101,13 +102,13 @@ export async function openFile(path: string, opts: { method?: "GET" | "POST"; bo
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) {
     const rule = e.problem.rule_id ? ` (${e.problem.rule_id})` : "";
-    return `${e.problem.detail || e.problem.title}${rule}`;
+    return `${ts(e.problem.detail || e.problem.title)}${rule}`;
   }
-  return e instanceof Error ? e.message : "Unexpected error";
+  return e instanceof Error ? e.message : ts("Unexpected error");
 }
 
 export function fieldErrors(e: unknown): Record<string, string> {
   const out: Record<string, string> = {};
-  if (e instanceof ApiError) e.problem.errors?.forEach((x) => { out[x.field] = x.message; });
+  if (e instanceof ApiError) e.problem.errors?.forEach((x) => { out[x.field] = ts(x.message); });
   return out;
 }

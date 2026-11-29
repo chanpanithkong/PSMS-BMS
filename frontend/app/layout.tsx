@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, Noto_Sans_Khmer } from "next/font/google";
-import { Toaster } from "sonner";
+import { AppToaster } from "@/components/app-toaster";
 import { SessionProvider } from "@/lib/session";
 import "./globals.css";
 
@@ -19,7 +19,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
       <body>
         <SessionProvider>{children}</SessionProvider>
-        <Toaster richColors position="top-right" closeButton />
+        <AppToaster />
       </body>
     </html>
   );

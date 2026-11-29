@@ -1,5 +1,5 @@
 "use client";
-import { t as tr } from "@/lib/i18n";
+import { t as tr, ts } from "@/lib/i18n";
 import Link from "next/link";
 import { use, useState } from "react";
 import { Check, X } from "lucide-react";
@@ -53,7 +53,7 @@ export default function ApprovalDetail({ params }: { params: Promise<{ id: strin
   const target = LINK[a.entity_type]?.(a.entity_id, a.payload);
   return (
     <>
-      <PageHeader title={a.request_number} crumbs={[{ label: "Approvals", href: "/approvals" }, { label: a.request_number }]} description={a.action}
+      <PageHeader title={a.request_number} crumbs={[{ label: "Approvals", href: "/approvals" }, { label: a.request_number }]} description={ts(a.action)}
         actions={<><StatusBadge status={a.status} className="text-sm" />{target && <Button asChild variant="outline" size="sm"><Link href={target}>{tr("Open record")}</Link></Button>}
           {a.is_mine && a.status === "PENDING" && <Button size="sm" variant="ghost" onClick={async () => { try { await api.post(`/approval-requests/${id}/cancel`, { reason: "Withdrawn by requester" }); reload(); } catch (e) { toast.error(errorMessage(e)); } }}>{tr("Withdraw")}</Button>}</>} />
       <div className="grid gap-4 xl:grid-cols-3">

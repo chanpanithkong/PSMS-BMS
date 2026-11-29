@@ -73,7 +73,7 @@ function Wizard() {
         description={tr("All calculations are produced by the backend calculation engine. Principal and LTV limits apply (BR-ELG-002).")} />
       <ol className="mb-5 flex flex-wrap gap-2">{STEPS.map((s, i) => (
         <li key={s} className={cn("flex items-center gap-2 rounded-full border px-3 py-1 text-xs", i === step && "border-primary bg-primary/10 font-medium text-primary", i < step && "text-success")}>
-          <span className="grid size-5 place-items-center rounded-full border text-[10px]">{i < step ? <Check className="size-3" /> : i + 1}</span>{s}</li>))}</ol>
+          <span className="grid size-5 place-items-center rounded-full border text-[10px]">{i < step ? <Check className="size-3" /> : i + 1}</span>{tr(s)}</li>))}</ol>
       <Card className="p-5">
         {step === 0 && <div className="max-w-xl space-y-3">
           <Field label={tr("Search customer")}><Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("Name, customer number or phone")} /></Field>

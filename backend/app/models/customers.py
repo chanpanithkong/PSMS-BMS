@@ -36,6 +36,7 @@ class Customer(IdMixin, CreatedMixin, Base):
     status: Mapped[str] = mapped_column(String(12), default="ACTIVE")
     status_reason: Mapped[str | None] = mapped_column(Text)
     photo_file_id: Mapped[uuid.UUID | None] = uuid_fk("stored_files.id", nullable=True)
+    anonymised_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))   # NFR-PRIV-004
     created_by: Mapped[uuid.UUID] = uuid_fk("users.id")
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_by: Mapped[uuid.UUID | None] = uuid_fk("users.id", nullable=True)

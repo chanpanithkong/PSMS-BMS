@@ -1,4 +1,5 @@
 "use client";
+import { t as tr } from "@/lib/i18n";
 /** My background report exports (FR-RPT-007): status, download until expiry. Refreshes while any export is running. */
 import { useEffect } from "react";
 import { Download, Loader2 } from "lucide-react";
@@ -28,10 +29,10 @@ export function ReportExports({ refreshKey }: { refreshKey: number }) {
           <p className="mt-0.5 text-muted-foreground">{new Date(e.requested_at).toLocaleString()}{e.rows != null && ` · ${e.rows} rows`}{e.bytes != null && ` · ${size(e.bytes)}`}</p>
           {e.status === "READY" && <div className="mt-1 flex items-center justify-between gap-2">
             <span className="text-muted-foreground">until {e.expires_at && new Date(e.expires_at).toLocaleString()}</span>
-            <Button size="sm" variant="outline" className="h-7" onClick={async () => { try { await openFile(`/reports/exports/${e.id}/download`, { download: `${e.code}.${e.format}` }); } catch (err) { toast.error(errorMessage(err)); reload(); } }}><Download /> Download</Button></div>}
+            <Button size="sm" variant="outline" className="h-7" onClick={async () => { try { await openFile(`/reports/exports/${e.id}/download`, { download: `${e.code}.${e.format}` }); } catch (err) { toast.error(errorMessage(err)); reload(); } }}><Download /> {tr("Download")}</Button></div>}
           {e.error && <p className="mt-1 text-destructive">{e.error}</p>}
         </li>))}</ul>
-      <p className="mt-2 text-[11px] text-muted-foreground">Files are deleted when they expire. You are notified when an export is ready.</p>
+      <p className="mt-2 text-[11px] text-muted-foreground">{tr("Files are deleted when they expire. You are notified when an export is ready.")}</p>
     </Card>
   );
 }

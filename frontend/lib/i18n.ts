@@ -3,10 +3,12 @@
  * text when the user's language is Khmer and a translation exists, otherwise the English text itself, so an
  * untranslated string can never break a screen. `{name}` placeholders are filled from `vars`.
  *
- * Khmer translations are a draft for review by a native-speaking business user (pawn and legal terminology).
- * Server messages (validation errors, rule explanations) stay in English.
+ * Text that comes from the server (error messages, rule explanations, notification titles, setting and permission
+ * descriptions, report names) is translated by `ts()` from `km-server.json`, whose keys are the server's English
+ * message templates with `{}` for each value; the Khmer side numbers them `{0}`, `{1}` … so the word order can change.
  */
 import km from "@/lib/locales/km.json";
+import kmServer from "@/lib/locales/km-server.json";
 
 export type Lang = "en" | "km";
 
@@ -21,6 +23,7 @@ const KEYED: Record<string, string> = {
 };
 
 const KM = km as Record<string, string>;
+const KS = kmServer as Record<string, string>;
 let current: Lang = "en";
 
 export function setCurrentLang(l: Lang) {
@@ -41,3 +44,43 @@ export function tx<T>(v: T): T | string { return typeof v === "string" ? t(v) : 
 
 export const KHMER_ENABLED = Object.keys(KM).length > 0;
 export const KHMER_COVERAGE = Object.keys(KM).length;
+
+const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+let patterns: [RegExp, string][] | null = null;
+function compiled(): [RegExp, string][] {
+  if (!patterns) {
+    patterns = Object.entries(KS).filter(([k]) => k.includes("{}"))
+      .sort((a, b) => b[0].replace(/\{\}/g, "").length - a[0].replace(/\{\}/g, "").length)
+      .map(([k, v]) => [new RegExp("^" + k.split("{}").map(esc).join(String.raw`([\s\S]*?)`) + "$"), v]);
+  }
+  return patterns;
+}
+
+/** A value inside a server message: a status code is shown by its label, a list of reasons piece by piece. */
+function part(v: string): string {
+  if (/^[A-Z][A-Z0-9_]+$/.test(v)) {
+    const l = v.toLowerCase().replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+    return KM[l] ?? v;
+  }
+  if (v.includes("; ")) return v.split("; ").map((x) => ts(x)).join("; ");
+  return ts(v);
+}
+
+/** Translate text produced by the server (FR-DOC-010). Unknown text is returned unchanged. */
+export function ts(text: string | null | undefined, lang: Lang = current): string {
+  if (!text) return text ?? "";
+  if (lang !== "km") return text;
+  const exact = KS[text] ?? KM[text];
+  if (exact) return exact;
+  for (const [re, km] of compiled()) {
+    const m = re.exec(text);
+    if (m) return km.replace(/\{(\d+)\}/g, (all, i) => (m[Number(i) + 1] !== undefined ? part(m[Number(i) + 1]) : all));
+  }
+  return text;
+}
+
+/** A name kept in both scripts (branch, customer): the Khmer one when Khmer is selected and it exists. */
+export function localName(en: string | null | undefined, km: string | null | undefined, lang: Lang = current): string {
+  return (lang === "km" && km ? km : en) ?? "";
+}
+

@@ -1,5 +1,5 @@
 "use client";
-import { t as tr } from "@/lib/i18n";
+import { t as tr, ts } from "@/lib/i18n";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -31,12 +31,12 @@ export default function Notifications() {
           <li key={n.id} className={cn("flex items-start gap-3 px-5 py-3", !n.read_at && "bg-primary/5")}>
             <Badge tone={n.severity === "CRITICAL" ? "danger" : n.severity === "WARNING" ? "warning" : "info"} className="mt-0.5">{n.type.replace(/_/g, " ").toLowerCase()}</Badge>
             <div className="min-w-0 flex-1">
-              {n.link ? <Link href={n.link} onClick={() => mark("read", [n.id])} className="font-medium hover:underline">{n.title}</Link> : <p className="font-medium">{n.title}</p>}
-              {n.body && <p className="truncate text-xs text-muted-foreground">{n.body}</p>}
+              {n.link ? <Link href={n.link} onClick={() => mark("read", [n.id])} className="font-medium hover:underline">{ts(n.title)}</Link> : <p className="font-medium">{ts(n.title)}</p>}
+              {n.body && <p className="truncate text-xs text-muted-foreground">{ts(n.body)}</p>}
               <p className="text-[11px] text-muted-foreground">{new Date(n.created_at).toLocaleString()}</p>
             </div>
             <div className="flex gap-1">
-              <Button size="sm" variant="ghost" onClick={() => mark(n.read_at ? "unread" : "read", [n.id])}>{n.read_at ? "Unread" : "Read"}</Button>
+              <Button size="sm" variant="ghost" onClick={() => mark(n.read_at ? "unread" : "read", [n.id])}>{n.read_at ? tr("Unread") : tr("Read")}</Button>
               {!n.archived_at && <Button size="sm" variant="ghost" onClick={() => mark("archive", [n.id])}>{tr("Archive")}</Button>}
             </div>
           </li>))}</ul>

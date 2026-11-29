@@ -6,7 +6,7 @@ one role per user, one item per contract, fixed annual interest, unversioned pro
 ## Verified
 | Check | Result |
 |---|---|
-| Backend tests (pytest, PostgreSQL 16) | **137 passed** — engine E1–E18, auth/RBAC/approvals, 16 end-to-end API workflows, 6 contract-amendment tests, 6 opening-float tests, 4 concurrency tests, 5 multi-approver tests, 2 branch-isolation tests, 3 report-paging tests, 6 integrity-recompute tests, 2 location-hierarchy tests, 3 business-settings tests, 3 template tests, 3 session tests, 5 MFA tests, 4 background-export tests, 1 customer-photo test, 4 re-appraisal tests, 4 expense tests, 1 language test, 1 report-date test, 3 rate-limit tests |
+| Backend tests (pytest, PostgreSQL 16) | **157 passed** — engine E1–E18, auth/RBAC/approvals, 16 end-to-end API workflows, 6 contract-amendment tests, 6 opening-float tests, 4 concurrency tests, role × route permission matrix, 5 property-based engine tests, email/SMS + password reset, retention, Khmer documents, backup encryption, 5 multi-approver tests, 2 branch-isolation tests, 3 report-paging tests, 6 integrity-recompute tests, 2 location-hierarchy tests, 3 business-settings tests, 3 template tests, 3 session tests, 5 MFA tests, 4 background-export tests, 1 customer-photo test, 4 re-appraisal tests, 4 expense tests, 1 language test, 1 report-date test, 3 rate-limit tests |
 | Playwright E2E against the Docker stack | **4 passed** — workflows 1, 2, 4, 5 through the real UI |
 | Frontend | `tsc` strict clean, ESLint 0 errors, `next build` 56 routes |
 | Docker Compose | db, backend, worker, frontend all healthy on Docker Desktop (Windows) |
@@ -28,17 +28,19 @@ one role per user, one item per contract, fixed annual interest, unversioned pro
 | 9 Administration (users, roles/permissions/bands, policies, products, categories, drawers, calendar, templates, notifications, audit search/export) | Done |
 | 10 Quality & deployment | Partial — see "Outstanding" |
 
-Requirement-level status: [docs/REQUIREMENTS_TRACEABILITY.md](docs/REQUIREMENTS_TRACEABILITY.md) — 139 implemented,
-16 partial, 4 not implemented, 1 Won't (SRS) of 160 functional requirements.
+Requirement-level status: [docs/REQUIREMENTS_TRACEABILITY.md](docs/REQUIREMENTS_TRACEABILITY.md) — 158 implemented,
+1 partial (FR-INV-003: inter-branch transfers do not apply to a single branch), 0 not implemented, 1 Won't (SRS) of 160
+functional requirements.
 
 ## Outstanding
-* **Business decisions** (docs/OPEN_BUSINESS_DECISIONS.md): all policies ship unconfigured; legal wording of templates is a placeholder.
-* **Not implemented:** MFA; petty-cash expenses; background report exports; email/SMS.
-* **Partial:** self-service password reset, refresh-token rotation, multi-branch isolation test, multi-approver rules,
-  Khmer translation review (draft interface translation in place), Khmer PDFs and reference test, re-appraisal within renewal, customer webcam photo.
-* **Testing gaps:** concurrency stress, property-based engine tests, coverage, full role × endpoint matrix, performance,
-  accessibility scan, security scans, UI E2E for renewal and forfeiture.
-* **Operations:** TLS reverse proxy, WAL/PITR, encrypted off-site backup copies, monitoring/alerting, retention job.
+* **Business decisions** (docs/OPEN_BUSINESS_DECISIONS.md): all policies ship unconfigured (including customer reminders
+  and data retention); legal wording of templates is a placeholder.
+* **Configuration on the server:** email (SMTP) and SMS gateway credentials, `PUBLIC_BASE_URL`, a TLS certificate, a
+  backup encryption key.
+* **Testing gaps:** a 20,000-contract batch run (NFR-PERF-006 extrapolated), load test on the production server,
+  security scans (ZAP, Bandit, pip-audit), frontend component tests, UI E2E for renewal and forfeiture.
+* **Operations:** WAL/PITR, host disk encryption, off-site backup copy in a separate account, monitoring/alerting,
+  independent penetration test.
 
 ## Development data
 `python -m app.seed_demo` loads SRS §4.5.6 **illustrative** values (labelled, refused in production) and prints demo

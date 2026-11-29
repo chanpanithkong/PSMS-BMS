@@ -30,6 +30,25 @@ class Settings(BaseSettings):
     file_storage_path: str = "./var/files"
     max_upload_bytes: int = 10 * 1024 * 1024  # FR-CUS-009 proposed 10 MB
 
+    # Outgoing email and SMS (FR-AUTH-004, FR-MAT-003, FR-DOC-009). "none" turns a channel off; "file" writes each
+    # message to MESSAGE_FILE_DIR instead of sending it (development and demos).
+    public_base_url: str = ""               # e.g. https://psms.example.com — used in password-reset links
+    email_backend: str = "none"             # none | smtp | file
+    email_from: str = ""                    # e.g. "Pawn Shop <no-reply@example.com>"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_security: str = "starttls"         # starttls | ssl | none
+    smtp_timeout_seconds: int = 20
+    sms_backend: str = "none"               # none | webhook | file
+    sms_webhook_url: str = ""               # receives POST {"to", "message", "sender"} as JSON
+    sms_webhook_token: str = ""             # sent as "Authorization: Bearer <token>" when set
+    sms_sender: str = ""
+    message_file_dir: str = "./var/outbox"
+    message_max_attempts: int = 5
+    password_reset_minutes: int = 30        # FR-AUTH-004 AC2 proposed 30 minutes
+
     cors_origins: str = ""                  # comma separated; empty = same-origin only
     expose_docs: bool = True                 # NFR-SEC-013: disable in production
 

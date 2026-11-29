@@ -180,6 +180,57 @@ def forfeiture_eligibility(db: Session, c: PawnContract, today: date, policy: di
 # ------------------------------------------------------------------------------------------------ daily evaluation
 
 
+def reminder_text(c: PawnContract, cust, branch, days: int) -> tuple[str, str]:
+    """Short bilingual reminder (subject, body) in the customer's preferred language."""
+    shop = (branch.name_km if cust.preferred_language == "km" and branch.name_km else branch.name_en)
+    phone = f" ({branch.phone})" if branch.phone else ""
+    when = c.maturity_date.isoformat()
+    if cust.preferred_language == "km":
+        lead = "ថ្ងៃនេះ" if days == 0 else f"ក្នុងរយៈពេល {days} ថ្ងៃ ({when})"
+        return (f"កិច្ចសន្យាបញ្ចាំ {c.contract_number} ដល់កាលកំណត់",
+                f"{shop}៖ កិច្ចសន្យាបញ្ចាំ {c.contract_number} របស់អ្នកដល់កាលកំណត់{lead}។ សូមមកហាង{phone} ដើម្បីលោះ ឬបន្តកិច្ចសន្យា។")
+    lead = "today" if days == 0 else f"in {days} day(s), on {when}"
+    return (f"Pawn contract {c.contract_number} matures {lead}",
+            f"{shop}: your pawn contract {c.contract_number} matures {lead}. Please visit the shop{phone} to redeem or renew.")
+
+
+def customer_reminders(db: Session, branch_id: uuid.UUID, business_date: date, contracts, policy: dict) -> tuple[int, int]:
+    """FR-MAT-003: reminders before and at maturity on contacts with consent; a staff call task otherwise (AC1).
+    Idempotent per contract, maturity date, reminder day and channel."""
+    from app.models.auth import Branch
+    from app.models.customers import Customer
+    from app.services import messaging
+    branch = db.get(Branch, branch_id)
+    queued = tasks = 0
+    for c in contracts:
+        if c.status != "ACTIVE":
+            continue
+        days = (c.maturity_date - business_date).days
+        if not (days in policy["days_before"] or (policy["at_maturity"] and days == 0)):
+            continue
+        cust = db.get(Customer, c.customer_id)
+        subject, body = reminder_text(c, cust, branch, days)
+        sent = False
+        for ch in policy["channels"]:
+            if not messaging.enabled(ch):
+                continue
+            contact = messaging.customer_contact(db, cust.id, ch)
+            if contact is None:
+                continue
+            m = messaging.queue(db, channel=ch, purpose="MATURITY_REMINDER", recipient=contact.value, subject=subject,
+                                body=body, language=cust.preferred_language, branch_id=branch_id, customer_id=cust.id,
+                                contract_id=c.id, dedupe_key=f"remind:{c.id}:{c.maturity_date}:{days}:{ch}")
+            queued += m is not None
+            sent = True
+        if not sent:
+            tasks += notifications.notify_permission(
+                db, branch_id, "collections.record", "CONTRACT_MATURITY",
+                f"Call {cust.full_name_en}: {c.contract_number} matures {c.maturity_date}",
+                "No SMS/email consent on file (or messaging is off) — contact the customer and log the call.",
+                link=f"/contracts/{c.id}", dedupe_key=f"remindtask:{c.id}:{c.maturity_date}:{days}") > 0
+    return queued, tasks
+
+
 def daily_evaluation(db: Session, actor: Actor, branch_id: uuid.UUID, business_date: date, triggered_by: str) -> dict:
     """FR-MAT-002: derived conditions evaluated per business date; idempotent (NFR-REL-004). Never forfeits (BR-FOR-001)."""
     existing = db.execute(select(DailyEvaluation).where(DailyEvaluation.branch_id == branch_id,
@@ -208,6 +259,9 @@ def daily_evaluation(db: Session, actor: Actor, branch_id: uuid.UUID, business_d
                                         f"{len(maturing)} contract(s) mature within {alert_days} days",
                                         ", ".join(x.contract_number for x in maturing[:20]), link="/collections/maturing",
                                         dedupe_key=f"maturing:{business_date}")
+    reminders = settings_svc.get(db, "notify.customer_reminders")
+    if reminders:
+        counts["reminders_queued"], counts["reminder_tasks"] = customer_reminders(db, branch_id, business_date, contracts, reminders)
     if overdue_new:
         notifications.notify_permission(db, branch_id, "collections.record", "OVERDUE_CONTRACT",
                                         f"{len(overdue_new)} contract(s) became overdue",

@@ -17,7 +17,7 @@ export function SetupKey({ setup }: { setup: MfaSetup }) {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={setup.qr_svg} alt={tr("QR code for your authenticator app")} className="size-44 rounded-md border bg-white p-1" />
         <p className="text-xs text-muted-foreground">{tr("Scan this code with your authenticator app, or type the key below.")}</p></div>}
-      <p>{tr("In your authenticator app (Google Authenticator, Microsoft Authenticator, Authy, 1Password…) choose")} <b>{tr("Add account → Enter a setup key")}</b>{tr(", type this key and choose")} <b>time-based</b>:</p>
+      <p>{tr("In your authenticator app (Google Authenticator, Microsoft Authenticator, Authy, 1Password…) choose")} <b>{tr("Add account → Enter a setup key")}</b>{tr(", type this key and choose")} <b>{tr("time-based")}</b>:</p>
       <div className="flex items-center gap-2 rounded-md border bg-muted/50 px-3 py-2">
         <KeyRound className="size-4 shrink-0 text-muted-foreground" />
         <code className="flex-1 font-mono text-sm tracking-wider break-all select-all">{setup.secret}</code>

@@ -1,11 +1,11 @@
 "use client";
-import { t as tr } from "@/lib/i18n";
+import { localName, t as tr, ts } from "@/lib/i18n";
 import Link from "next/link";
 import { AlertTriangle, ArrowRight, BadgeCheck, Banknote, Boxes, CalendarClock, FilePlus2, Gem, HandCoins, Hourglass, Inbox, PackageCheck,
   PackageOpen, RefreshCw, Scale, ScrollText, ShieldAlert, UserPlus, Users, Vault, Wallet } from "lucide-react";
 import { useSession } from "@/lib/session";
 import { ROLE_LABEL } from "@/lib/nav";
-import { money } from "@/lib/utils";
+import { label, money } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, Skeleton } from "@/components/ui/primitives";
 import { BarBreakdown, Donut, TrendChart } from "@/components/charts";
@@ -58,10 +58,10 @@ export default function Dashboard() {
   const num = (v?: string) => Number(v ?? "0");   // drawing only
   const n = (k: string) => (typeof ind[k]?.value === "number" ? (ind[k].value as number) : 0);
   const portfolio = [
-    { name: "Overdue", value: n("overdue"), color: "var(--danger)" },
-    { name: "In grace", value: n("in_grace"), color: "var(--warning)" },
-    { name: "Maturing ≤ 7 days", value: n("maturing_7"), color: "var(--chart-2)" },
-    { name: "Current", value: Math.max(0, n("active_contracts") - n("overdue") - n("in_grace") - n("maturing_7")), color: "var(--chart-1)" },
+    { name: tr("Overdue"), value: n("overdue"), color: "var(--danger)" },
+    { name: tr("In grace"), value: n("in_grace"), color: "var(--warning)" },
+    { name: tr("Maturing ≤ 7 days"), value: n("maturing_7"), color: "var(--chart-2)" },
+    { name: tr("Current"), value: Math.max(0, n("active_contracts") - n("overdue") - n("in_grace") - n("maturing_7")), color: "var(--chart-1)" },
   ];
   const actions = [
     can("customer.create") && { href: "/customers/new", label: "Register customer", icon: UserPlus },
@@ -79,11 +79,11 @@ export default function Dashboard() {
         <div aria-hidden className="pointer-events-none absolute -top-16 -right-16 size-56 rounded-full bg-primary/10 blur-3xl" />
         <div className="relative flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-sm text-muted-foreground">{greeting()},</p>
+            <p className="text-sm text-muted-foreground">{tr(greeting())},</p>
             <h1 className="text-2xl font-semibold tracking-tight">{me?.display_name}</h1>
             <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               {me?.roles.map((r) => <Badge key={r} tone="primary">{tr(ROLE_LABEL[r] ?? r)}</Badge>)}
-              <span>· {me?.branch.name} {tr("· business date")} <b className="font-medium text-foreground">{data?.business_date ?? me?.business_date}</b></span>
+              <span>· {localName(me?.branch.name, me?.branch.name_km)} {tr("· business date")} <b className="font-medium text-foreground">{data?.business_date ?? me?.business_date}</b></span>
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -101,14 +101,14 @@ export default function Dashboard() {
         </section>}
 
         <div className="mt-4 grid gap-4 xl:grid-cols-3">
-          {s?.trend && <Section title={tr("Disbursements vs collections")} description={`Last 7 business days · ${cur}`} className="xl:col-span-2"
+          {s?.trend && <Section title={tr("Disbursements vs collections")} description={tr("Last 7 business days · {cur}", { cur })} className="xl:col-span-2"
             actions={<Button asChild variant="ghost" size="sm"><Link href="/reports?code=RPT-15">{tr("Daily summary")} <ArrowRight /></Link></Button>}>
             <TrendChart currency={cur} series={[{ key: "Disbursed", label: "Disbursed" }, { key: "Collected", label: "Collected" }]}
               data={s.trend.map((d) => ({ label: d.date.slice(5), Disbursed: num(d.disbursed[cur]), Collected: num(d.collected[cur]),
                 Disbursed__raw: d.disbursed[cur] ?? "0", Collected__raw: d.collected[cur] ?? "0" }))} />
           </Section>}
           {ind.active_contracts && <Section title={tr("Portfolio condition")} description={tr("Active contracts by derived condition (FR-MAT-002)")}>
-            <Donut data={portfolio} centre={String(n("active_contracts"))} sub="active" />
+            <Donut data={portfolio} centre={String(n("active_contracts"))} sub={tr("active")} />
           </Section>}
         </div>
 
@@ -118,8 +118,8 @@ export default function Dashboard() {
             {!tasks?.length ? <EmptyState title={tr("All clear")} description={tr("Nothing is waiting for you.")} /> :
               <ul className="divide-y">{tasks.slice(0, 7).map((t, i) => (
                 <li key={i}><Link href={t.href} className="flex items-center gap-3 px-5 py-2.5 hover:bg-muted/40">
-                  <Badge tone={TASK_TONE[t.type] ?? "default"} className="w-20 justify-center">{t.type.toLowerCase()}</Badge>
-                  <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{t.title}</span><span className="block truncate text-xs text-muted-foreground">{t.subtitle}</span></span>
+                  <Badge tone={TASK_TONE[t.type] ?? "default"} className="w-20 justify-center">{tr(label(t.type))}</Badge>
+                  <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{ts(t.title)}</span><span className="block truncate text-xs text-muted-foreground">{ts(t.subtitle)}</span></span>
                   <ArrowRight className="size-3.5 text-muted-foreground" /></Link></li>))}</ul>}
           </Section>
           {s?.collected_by_component && <Section title={tr("Collected today by component")} description={tr("Net of reversals (RPT-05)")}>
@@ -129,7 +129,7 @@ export default function Dashboard() {
             {s.my_session ? <div className="space-y-3">
               <div className="flex items-center justify-between"><span className="font-medium">{s.my_session.session}</span><StatusBadge status={s.my_session.status} /></div>
               <div className="rounded-xl bg-muted/60 p-4"><p className="text-xs text-muted-foreground">{tr("Expected in drawer")}</p><p className="text-2xl font-semibold tabular">{money(s.my_session.expected)}</p></div>
-              <div className="grid grid-cols-3 gap-2 text-center text-xs">{[["Opening", s.my_session.opening], ["In", s.my_session.cash_in], ["Out", s.my_session.cash_out]].map(([k, v]) =>
+              <div className="grid grid-cols-3 gap-2 text-center text-xs">{[[tr("Opening"), s.my_session.opening], [tr("In"), s.my_session.cash_in], [tr("Out"), s.my_session.cash_out]].map(([k, v]) =>
                 <div key={k} className="rounded-lg border p-2"><p className="text-muted-foreground">{k}</p><p className="font-medium tabular">{money(v)}</p></div>)}</div>
             </div> : <EmptyState title={tr("No open session")} description={tr("Open a session before taking or paying out cash.")} action={<Button asChild size="sm"><Link href="/cashier">{tr("Open session")}</Link></Button>} />}
           </Section>}
@@ -152,18 +152,18 @@ export default function Dashboard() {
             {!s.recent_payments.length ? <EmptyState title={tr("No payments yet")} /> : <ul className="divide-y">{s.recent_payments.map((p) => (
               <li key={p.id}><Link href={`/payments/${p.id}`} className="flex items-center gap-3 px-5 py-2.5 text-sm hover:bg-muted/40">
                 <span className="grid size-8 place-items-center rounded-lg bg-accent text-primary"><HandCoins className="size-4" /></span>
-                <span className="min-w-0 flex-1"><span className="block font-medium">{p.receipt}</span><span className="block text-xs text-muted-foreground">{p.type.toLowerCase()} · {p.method.replace("_", " ").toLowerCase()}</span></span>
+                <span className="min-w-0 flex-1"><span className="block font-medium">{p.receipt}</span><span className="block text-xs text-muted-foreground">{tr(label(p.type))} · {tr(label(p.method))}</span></span>
                 <StatusBadge status={p.status} /><Money value={p.amount} currency={p.currency} className="w-28 text-right font-medium" /></Link></li>))}</ul>}
           </Section>}
           {s?.my_transactions && <Section title={tr("Today's transactions")} flush>
             {!s.my_transactions.length ? <EmptyState title={tr("No transactions in this session")} /> : <ul className="divide-y">{s.my_transactions.map((t) => (
-              <li key={t.receipt} className="flex items-center justify-between px-5 py-2.5 text-sm"><span><b className="font-medium">{t.receipt}</b><span className="block text-xs text-muted-foreground">{t.type.toLowerCase()} · {t.method}</span></span>
+              <li key={t.receipt} className="flex items-center justify-between px-5 py-2.5 text-sm"><span><b className="font-medium">{t.receipt}</b><span className="block text-xs text-muted-foreground">{tr(label(t.type))} · {tr(label(t.method))}</span></span>
                 <span className="flex items-center gap-2"><StatusBadge status={t.status} /><Money value={t.amount} className="font-medium" /></span></li>))}</ul>}
           </Section>}
           {s?.recent_activity && <Section title={tr("Recent activity")} flush actions={<Button asChild variant="ghost" size="sm"><Link href="/audit">{tr("Audit log")} <ArrowRight /></Link></Button>}>
             <ol className="relative mx-5 my-3 space-y-3 border-l pl-5">{s.recent_activity.map((a, i) => (
               <li key={i} className="text-sm"><span className="absolute -left-[5px] mt-1.5 size-2.5 rounded-full border-2 border-card bg-primary" />
-                <p><b className="font-medium">{a.user ?? "system"}</b> <span className="text-muted-foreground">{a.action}</span>{a.outcome !== "SUCCESS" && <Badge tone="danger" className="ml-1">{a.outcome}</Badge>}</p>
+                <p><b className="font-medium">{a.user ?? tr("system")}</b> <span className="text-muted-foreground">{tr(a.action)}</span>{a.outcome !== "SUCCESS" && <Badge tone="danger" className="ml-1">{tr(label(a.outcome))}</Badge>}</p>
                 <p className="text-[11px] text-muted-foreground">{new Date(a.at).toLocaleString()}</p></li>))}</ol>
           </Section>}
         </div>
