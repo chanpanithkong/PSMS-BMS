@@ -37,8 +37,7 @@ functional requirements.
   and data retention); legal wording of templates is a placeholder.
 * **Configuration on the server:** email (SMTP) and SMS gateway credentials, `PUBLIC_BASE_URL`, a TLS certificate, a
   backup encryption key.
-* **Testing gaps:** a 20,000-contract batch run (NFR-PERF-006 extrapolated), load test on the production server,
-  security scans (ZAP, Bandit, pip-audit), frontend component tests, UI E2E for renewal and forfeiture.
+* **Testing gaps:** load test on the production server; an authenticated ZAP scan / penetration test.
 * **Operations:** WAL/PITR, host disk encryption, off-site backup copy in a separate account, monitoring/alerting,
   independent penetration test.
 

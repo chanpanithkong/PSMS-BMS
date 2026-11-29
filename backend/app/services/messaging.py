@@ -113,7 +113,9 @@ def _send_sms(m: OutboundMessage) -> str:
         return _to_file(m, json.dumps({"to": m.recipient, "message": m.body, "sender": s.sms_sender}, ensure_ascii=False).encode(), ".sms.json")
     if backend != "webhook":
         raise DeliveryError("SMS is not configured")
-    if not s.sms_webhook_url.startswith("https://") and not s.sms_webhook_url.startswith("http://127.0.0.1"):
+    from urllib.parse import urlparse
+    url = urlparse(s.sms_webhook_url)
+    if not (url.scheme == "https" or (url.scheme == "http" and url.hostname in ("127.0.0.1", "localhost"))) or not url.hostname:
         raise DeliveryError("SMS_WEBHOOK_URL must use https")
     req = urllib.request.Request(s.sms_webhook_url, method="POST",
                                  data=json.dumps({"to": m.recipient, "message": m.body, "sender": s.sms_sender,
@@ -121,7 +123,7 @@ def _send_sms(m: OutboundMessage) -> str:
                                  headers={"Content-Type": "application/json",
                                           **({"Authorization": f"Bearer {s.sms_webhook_token}"} if s.sms_webhook_token else {})})
     try:
-        with urllib.request.urlopen(req, timeout=20) as resp:  # noqa: S310 - URL is operator configuration
+        with urllib.request.urlopen(req, timeout=20) as resp:  # nosec B310 - scheme checked above (https only)
             raw = resp.read(4096).decode(errors="replace")
             if resp.status >= 300:
                 raise DeliveryError(f"SMS gateway answered {resp.status}")

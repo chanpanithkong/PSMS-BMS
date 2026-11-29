@@ -27,7 +27,7 @@ export default function Policies() {
   const open = (s: S) => { setEdit(s); setValue(s.pending ? JSON.stringify(s.pending.value) : s.value === null || s.value === undefined ? "" : JSON.stringify(s.value)); setReason(""); setLegal(s.legal_review_reference ?? ""); };
   const save = async () => {
     let parsed: unknown;
-    try { parsed = JSON.parse(value); } catch { toast.error("Value must be valid JSON, e.g. true, 7, [\"CASH\"], {\"USD\": \"1000.00\"}"); return; }
+    try { parsed = JSON.parse(value); } catch { toast.error(tr("Value must be valid JSON, e.g. true, 7, [\"CASH\"], {\"USD\": \"1000.00\"}")); return; }
     try {
       const r = await api.put<{ status: string }>(`/settings/${edit!.key}`, { value: parsed, reason, legal_review_reference: legal || null });
       toast.success(r.status === "ACTIVE" ? "Setting updated" : "Change submitted for business-owner approval"); setEdit(null); reload();

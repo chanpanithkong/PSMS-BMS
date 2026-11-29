@@ -24,7 +24,7 @@ TITLES = {
     "RATE_LIMITED": "Too many requests",
     "UNAUTHENTICATED": "Authentication required",
     "ACCOUNT_LOCKED": "Account locked",
-    "PASSWORD_CHANGE_REQUIRED": "Password change required",
+    "PASSWORD_CHANGE_REQUIRED": "Password change required",  # nosec B105 - an error title, not a secret
     "CSRF_FAILED": "CSRF validation failed",
     "IDEMPOTENCY_KEY_REUSED": "Idempotency key reused with a different request",
     "IDEMPOTENCY_KEY_REQUIRED": "Idempotency-Key header required",

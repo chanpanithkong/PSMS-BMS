@@ -36,7 +36,7 @@ function Reports() {
     catch (e) { toast.error(errorMessage(e)); } finally { setBusy(false); } };
   const sortBy = (c: string) => go({ ...view, sort: c, order: view.sort === c && view.order === "asc" ? "desc" : "asc", page: 1 });
   const background = async (format: "xlsx" | "pdf") => {
-    try { await api.post(`/reports/${code}/exports`, { ...body(), format, sort: view.sort, order: view.order }); setExportsKey((k) => k + 1); toast.success("Export queued — you will be notified when it is ready"); }
+    try { await api.post(`/reports/${code}/exports`, { ...body(), format, sort: view.sort, order: view.order }); setExportsKey((k) => k + 1); toast.success(tr("Export queued — you will be notified when it is ready")); }
     catch (e) { toast.error(errorMessage(e)); }
   };
   const exp = async (format: "xlsx" | "pdf") => {

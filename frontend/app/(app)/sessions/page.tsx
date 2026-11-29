@@ -86,7 +86,7 @@ export default function Sessions() {
     try {
       if (target.kind === "mine") await api.post(`/auth/sessions/${target.s.id}/revoke`, { reason });
       else if (target.kind === "admin") await api.post(`/sessions/${target.s.id}/revoke`, { reason });
-      else { const r = await api.post<{ revoked: number }>(`/users/${target.s.user!.id}/sessions/revoke`, { reason }); toast.success(`${r.revoked} session(s) ended`); reload(); return; }
+      else { const r = await api.post<{ revoked: number }>(`/users/${target.s.user!.id}/sessions/revoke`, { reason }); toast.success(tr("{n} session(s) ended", { n: r.revoked })); reload(); return; }
       toast.success(tr("Session ended")); reload();
     } catch (e) { toast.error(errorMessage(e)); throw e; }
   };

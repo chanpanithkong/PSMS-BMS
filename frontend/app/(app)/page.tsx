@@ -5,7 +5,7 @@ import { AlertTriangle, ArrowRight, BadgeCheck, Banknote, Boxes, CalendarClock, 
   PackageOpen, RefreshCw, Scale, ScrollText, ShieldAlert, UserPlus, Users, Vault, Wallet } from "lucide-react";
 import { useSession } from "@/lib/session";
 import { ROLE_LABEL } from "@/lib/nav";
-import { label, money } from "@/lib/utils";
+import { cn, label, money } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, Skeleton } from "@/components/ui/primitives";
 import { BarBreakdown, Donut, TrendChart } from "@/components/charts";
@@ -34,6 +34,11 @@ const ICON: Record<string, React.ComponentType<{ className?: string }>> = {
   awaiting_disbursement: Banknote, open_counts: Boxes, renewals_today: RefreshCw, redemptions_today: PackageOpen, events_today: ShieldAlert,
 };
 const HEADLINE = ["active_contracts", "outstanding_principal", "disbursed_today", "collected_today"];
+/** Order in which a role's own indicators fill the headline row when it cannot see the finance figures. */
+const FILL = ["cash_position", "awaiting_disbursement", "pending_intake", "pending_release", "items_custody", "maturing_7", "overdue",
+  "pending_approvals", "pending_loan_approval", "drafts", "prepared_today", "open_counts", "incidents", "customers", "in_grace",
+  "events_today", "renewals_today", "redemptions_today", "cash_differences", "forfeiture_review"];
+const XL_COLS: Record<number, string> = { 1: "xl:grid-cols-1", 2: "xl:grid-cols-2", 3: "xl:grid-cols-3", 4: "xl:grid-cols-4", 5: "xl:grid-cols-5" };
 const TASK_TONE: Record<string, "warning" | "info" | "primary" | "success" | "danger"> = { APPROVAL: "warning", DISBURSE: "info", INTAKE: "primary", RELEASE: "success", REFUND: "danger" };
 
 function valueOf(v: Indicator["value"]): React.ReactNode {
@@ -53,7 +58,9 @@ export default function Dashboard() {
   const s = data?.sections;
   const ind = Object.fromEntries((data?.indicators ?? []).map((i) => [i.key, i]));
   const headline = HEADLINE.map((k) => ind[k]).filter(Boolean);
-  const rest = (data?.indicators ?? []).filter((i) => !HEADLINE.includes(i.key));
+  for (const k of FILL) if (headline.length < 4 && ind[k] && !headline.includes(ind[k])) headline.push(ind[k]);
+  const headKeys = new Set(headline.map((i) => i.key));
+  const rest = (data?.indicators ?? []).filter((i) => !headKeys.has(i.key));
   const cur = s?.trend ? Array.from(new Set(s.trend.flatMap((d) => [...Object.keys(d.disbursed), ...Object.keys(d.collected)])))[0] ?? me?.branch.default_currency ?? "USD" : "USD";
   const num = (v?: string) => Number(v ?? "0");   // drawing only
   const n = (k: string) => (typeof ind[k]?.value === "number" ? (ind[k].value as number) : 0);
@@ -95,13 +102,17 @@ export default function Dashboard() {
 
       {error && <ErrorState error={error} retry={reload} />}
       {loading && !data ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div> : <>
-        {headline.length > 0 && <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label={tr("Headline indicators")}>
+        {headline.length > 0 && <section className={cn("grid gap-4 sm:grid-cols-2", XL_COLS[Math.min(4, headline.length)])} aria-label={tr("Headline indicators")}>
           {headline.map((i, k) => <StatCard key={i.key} label={i.label} value={valueOf(i.value)} hint={i.definition} href={i.href} icon={ICON[i.key]}
             tone={(["default", "gold", "info", "success"] as const)[k]} className="[&_.text-2xl]:text-[1.7rem]" />)}
         </section>}
 
-        <div className="mt-4 grid gap-4 xl:grid-cols-3">
-          {s?.trend && <Section title={tr("Disbursements vs collections")} description={tr("Last 7 business days · {cur}", { cur })} className="xl:col-span-2"
+        {(() => {
+          const span = (s?.trend ? 2 : 0) + (ind.active_contracts ? 1 : 0) + 1 + (s?.collected_by_component ? 1 : 0)
+            + (s && "my_session" in s ? 1 : 0) + (s?.cashiers && !(s && "my_session" in s) ? 1 : 0);
+          const cols = span <= 3 ? span : span === 4 ? 2 : 3;
+          return <div className={cn("mt-4 grid gap-4", XL_COLS[cols])}>
+          {s?.trend && <Section title={tr("Disbursements vs collections")} description={tr("Last 7 business days · {cur}", { cur })} className={cn("xl:col-span-2", !ind.active_contracts && "xl:col-span-full")}
             actions={<Button asChild variant="ghost" size="sm"><Link href="/reports?code=RPT-15">{tr("Daily summary")} <ArrowRight /></Link></Button>}>
             <TrendChart currency={cur} series={[{ key: "Disbursed", label: "Disbursed" }, { key: "Collected", label: "Collected" }]}
               data={s.trend.map((d) => ({ label: d.date.slice(5), Disbursed: num(d.disbursed[cur]), Collected: num(d.collected[cur]),
@@ -110,9 +121,6 @@ export default function Dashboard() {
           {ind.active_contracts && <Section title={tr("Portfolio condition")} description={tr("Active contracts by derived condition (FR-MAT-002)")}>
             <Donut data={portfolio} centre={String(n("active_contracts"))} sub={tr("active")} />
           </Section>}
-        </div>
-
-        <div className="mt-4 grid gap-4 xl:grid-cols-3">
           <Section title={tr("Work queue")} description={tr("Tasks waiting for your role")} flush className="xl:col-span-1"
             actions={<Button asChild variant="ghost" size="sm"><Link href="/activity">{tr("All")} <ArrowRight /></Link></Button>}>
             {!tasks?.length ? <EmptyState title={tr("All clear")} description={tr("Nothing is waiting for you.")} /> :
@@ -138,16 +146,17 @@ export default function Dashboard() {
               <li key={c.session} className="flex items-center justify-between gap-2 px-5 py-2.5 text-sm"><span><b className="font-medium">{c.cashier}</b><span className="block text-xs text-muted-foreground">{c.session}</span></span>
                 <span className="text-right"><Money value={c.expected} currency={c.currency} className="font-medium" /><StatusBadge status={c.status} className="ml-2" /></span></li>))}</ul>}
           </Section>}
-        </div>
+        </div>; })()}
 
         {rest.length > 0 && <>
           <h2 className="mt-8 mb-3 text-sm font-semibold tracking-tight text-muted-foreground">{tr("Operational indicators")}</h2>
-          <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+          <section className="flex flex-wrap gap-3 [&>*]:min-w-[12rem] [&>*]:grow [&>*]:basis-[calc((100%-(var(--per)-1)*0.75rem)/var(--per))]"
+            style={{ "--per": Math.ceil(rest.length / Math.ceil(rest.length / 5)) } as React.CSSProperties}>     {/* balanced rows, no empty cells */}
             {rest.map((i) => <StatCard key={i.key} label={i.label} value={valueOf(i.value)} hint={i.definition} href={i.href} icon={ICON[i.key]} tone={tone(i)} />)}
           </section>
         </>}
 
-        <div className="mt-6 grid gap-4 xl:grid-cols-2">
+        <div className={cn("mt-6 grid gap-4", XL_COLS[Math.max(1, [s?.recent_payments, s?.my_transactions, s?.recent_activity].filter(Boolean).length)])}>
           {s?.recent_payments && <Section title={tr("Recent transactions")} flush actions={<Button asChild variant="ghost" size="sm"><Link href="/payments">{tr("All payments")} <ArrowRight /></Link></Button>}>
             {!s.recent_payments.length ? <EmptyState title={tr("No payments yet")} /> : <ul className="divide-y">{s.recent_payments.map((p) => (
               <li key={p.id}><Link href={`/payments/${p.id}`} className="flex items-center gap-3 px-5 py-2.5 text-sm hover:bg-muted/40">

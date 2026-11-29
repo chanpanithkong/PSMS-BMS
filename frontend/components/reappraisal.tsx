@@ -23,7 +23,7 @@ export function ReappraisalSection({ contractId, items, required, canAppraise, o
   const save = async () => {
     if (!edit) return;
     setBusy(true);
-    try { await api.post(`/contracts/${contractId}/items/${edit.item_id}/reappraisals`, { ...f, condition_notes: f.condition_notes || null }); toast.success(`${edit.item_number} re-appraised`); setEdit(null); onSaved(); }
+    try { await api.post(`/contracts/${contractId}/items/${edit.item_id}/reappraisals`, { ...f, condition_notes: f.condition_notes || null }); toast.success(tr("{n} re-appraised", { n: edit.item_number })); setEdit(null); onSaved(); }
     catch (e) { toast.error(errorMessage(e)); } finally { setBusy(false); }
   };
   const over = f.market_value && f.assessed_value && Number(f.assessed_value) > Number(f.market_value);

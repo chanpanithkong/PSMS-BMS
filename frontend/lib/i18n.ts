@@ -50,20 +50,23 @@ let patterns: [RegExp, string][] | null = null;
 function compiled(): [RegExp, string][] {
   if (!patterns) {
     patterns = Object.entries(KS).filter(([k]) => k.includes("{}"))
-      .sort((a, b) => b[0].replace(/\{\}/g, "").length - a[0].replace(/\{\}/g, "").length)
+      // templates that start with words before ones that start with a value, then the most specific first, so an
+      // outer message ("Accrued interest {} → {}: {}") wins over a pattern that would swallow its prefix
+      .sort((a, b) => Number(a[0].startsWith("{}")) - Number(b[0].startsWith("{}"))
+        || b[0].replace(/\{\}/g, "").length - a[0].replace(/\{\}/g, "").length)
       .map(([k, v]) => [new RegExp("^" + k.split("{}").map(esc).join(String.raw`([\s\S]*?)`) + "$"), v]);
   }
   return patterns;
 }
 
 /** A value inside a server message: a status code is shown by its label, a list of reasons piece by piece. */
-function part(v: string): string {
+function part(v: string, lang: Lang): string {
   if (/^[A-Z][A-Z0-9_]+$/.test(v)) {
     const l = v.toLowerCase().replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
     return KM[l] ?? v;
   }
-  if (v.includes("; ")) return v.split("; ").map((x) => ts(x)).join("; ");
-  return ts(v);
+  if (v.includes("; ")) return v.split("; ").map((x) => ts(x, lang)).join("; ");
+  return ts(v, lang);
 }
 
 /** Translate text produced by the server (FR-DOC-010). Unknown text is returned unchanged. */
@@ -74,7 +77,7 @@ export function ts(text: string | null | undefined, lang: Lang = current): strin
   if (exact) return exact;
   for (const [re, km] of compiled()) {
     const m = re.exec(text);
-    if (m) return km.replace(/\{(\d+)\}/g, (all, i) => (m[Number(i) + 1] !== undefined ? part(m[Number(i) + 1]) : all));
+    if (m) return km.replace(/\{(\d+)\}/g, (all, i) => (m[Number(i) + 1] !== undefined ? part(m[Number(i) + 1], lang) : all));
   }
   return text;
 }

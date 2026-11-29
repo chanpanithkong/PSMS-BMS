@@ -36,7 +36,7 @@ export default function CountDetail({ params }: { params: Promise<{ id: string }
     <>
       <PageHeader title={`Stock count ${c.count_number}`} crumbs={[{ label: "Inventory" }, { label: "Stock counts", href: "/inventory/counts" }, { label: c.count_number }]}
         actions={<><StatusBadge status={c.status} className="text-sm" />
-          {c.status === "OPEN" && can("custody.count") && <Button onClick={async () => { try { setData(await api.post<Count>(`/stock-counts/${id}/submit`)); toast.success("Submitted for sign-off"); } catch (e) { toast.error(errorMessage(e)); } }}>{tr("Submit count")}</Button>}
+          {c.status === "OPEN" && can("custody.count") && <Button onClick={async () => { try { setData(await api.post<Count>(`/stock-counts/${id}/submit`)); toast.success(tr("Submitted for sign-off")); } catch (e) { toast.error(errorMessage(e)); } }}>{tr("Submit count")}</Button>}
           {c.status === "SUBMITTED" && can("custody.count.approve") && <Button onClick={() => setCloseOpen(true)}>{tr("Sign off and close")}</Button>}</>} />
       {c.status === "OPEN" && can("custody.count") && <Section title={tr("Scan items")} description={tr("Barcode scanners type the item number and press Enter.")}>
         <div className="flex flex-wrap items-end gap-2">
@@ -52,7 +52,7 @@ export default function CountDetail({ params }: { params: Promise<{ id: string }
           <TBody>{c.expected_items.map((e) => <TR key={e.item_number}><TD>{e.item_number}</TD><TD>{e.location}</TD><TD>{scanned.has(e.item_number) ? <Badge tone="success">{tr("Yes")}</Badge> : <Badge tone="outline">{tr("Not yet")}</Badge>}</TD></TR>)}</TBody></Table></Section>
       </div>
       <ReasonDialog open={closeOpen} onOpenChange={setCloseOpen} title={tr("Sign off stock count")} description={tr("Missing and wrong-location items will create incidents for investigation.")} fieldLabel="Sign-off notes" submitLabel="Close count"
-        onSubmit={async (notes) => { setData(await api.post<Count>(`/stock-counts/${id}/close`, { notes })); toast.success("Count closed"); }} />
+        onSubmit={async (notes) => { setData(await api.post<Count>(`/stock-counts/${id}/close`, { notes })); toast.success(tr("Count closed")); }} />
     </>
   );
 }

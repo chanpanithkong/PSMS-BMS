@@ -35,7 +35,7 @@ export default function Incidents() {
           {["FOUND", "NO_ISSUE", "DAMAGE_ACCEPTED", "COMPENSATED", "INSURANCE_CLAIM", "WRITTEN_OFF", "OTHER"].map((r) => <option key={r}>{r}</option>)}</NativeSelect></Field>
         <Field label={tr("Investigation and resolution notes")} required><Textarea value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
         <div className="flex justify-end"><Button disabled={f.notes.length < 3} onClick={async () => {
-          try { await api.post(`/incidents/${res!.id}/resolve`, f); setRes(null); setTick((t) => t + 1); toast.success("Incident resolved"); } catch (e) { toast.error(errorMessage(e)); } }}>{tr("Resolve")}</Button></div>
+          try { await api.post(`/incidents/${res!.id}/resolve`, f); setRes(null); setTick((t) => t + 1); toast.success(tr("Incident resolved")); } catch (e) { toast.error(errorMessage(e)); } }}>{tr("Resolve")}</Button></div>
       </DialogContent></Dialog>
     </>
   );

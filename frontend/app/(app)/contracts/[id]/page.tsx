@@ -96,6 +96,7 @@ export default function ContractDetail({ params }: { params: Promise<{ id: strin
               <TD>{t.interest_method} · {t.rate} {t.rate_unit}</TD><TD>{t.product_code} v{t.product_version}</TD><TD className="text-right"><Money value={t.principal_at_start} currency={c.currency} /></TD></TR>)}</TBody></Table>
         </Section></TabsContent>
         <TabsContent value="amendments">{(() => { const cur = c.terms.find((t) => t.is_current) ?? c.terms[c.terms.length - 1];
+          if (!cur) return <p className="text-sm text-muted-foreground">{tr("Amendments are available once the loan has been disbursed.")}</p>;
           return <ContractAmendments contractId={id} status={c.status} currentRate={`${cur.rate} ${cur.rate_unit}`} currentGrace={Number(cur.params.grace_days ?? 0)}
             interestMethod={cur.interest_method} items={c.items} onChanged={all} />; })()}</TabsContent>
         <TabsContent value="ledger"><div className="grid gap-4 xl:grid-cols-3">
@@ -129,7 +130,7 @@ export default function ContractDetail({ params }: { params: Promise<{ id: strin
         effect={tr("Posts the principal and origination fees, records the cash movement, activates the contract with numbers assigned, and moves items to custody pending intake.")}
         onConfirm={async () => {
           const r = await api.post<{ contract: { contract_number: string } }>(`/contracts/${id}/activate`, { method, cashier_session_id: method === "CASH" ? session?.id : null, reference: reference || null }, newKey());
-          toast.success(`Contract ${r.contract.contract_number} activated`); all();
+          toast.success(tr("Contract {n} activated", { n: r.contract.contract_number })); all();
         }} />
       <ReasonDialog open={cancelOpen} onOpenChange={setCancelOpen} title={tr("Cancel contract")} description={tr("Items will be returned to the customer. Numbers are never reused.")} submitLabel={tr("Cancel contract")}
         onSubmit={async (reason) => { await api.post(`/contracts/${id}/cancel`, { reason }); toast.success(tr("Contract cancelled")); reload(); }} />

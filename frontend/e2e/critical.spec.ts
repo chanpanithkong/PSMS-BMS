@@ -1,6 +1,6 @@
 /**
  * Critical workflows (SRS §12, prompt §29) through the real UI: 1 loan disbursement, 2 partial repayment,
- * 4 redemption and release, 5 cashier reconciliation. Requires the illustrative demo data.
+ * 3 renewal, 4 redemption and release, 5 cashier reconciliation. Requires the illustrative demo data.
  */
 import { expect, test, type Page } from "@playwright/test";
 import { loginAs, PNG, uniq } from "./helpers";
@@ -94,6 +94,24 @@ test("2. partial repayment: search → quote → allocation → post → receipt
   await cashier.getByRole("button", { name: "Confirm and post" }).click();
   await expect(cashier.getByText(/Receipt RC-/)).toBeVisible();
   await expect(cashier.getByText("Principal remaining")).toBeVisible();
+});
+
+test("3. renewal: quote → required charges → new maturity → ticket with renewal suffix", async ({ browser }) => {
+  const cashier = await loginAs(browser, "demo.cashier");
+  await ensureSession(cashier);
+  await cashier.goto("/renewals");
+  await cashier.getByLabel("Ticket or contract number").fill(ticket);
+  await cashier.getByLabel("Ticket or contract number").press("Enter");
+  await expect(cashier.getByText("Renewal quote")).toBeVisible();
+  await expect(cashier.getByText("All eligibility rules are met")).toBeVisible();
+  await cashier.getByRole("button", { name: "Review renewal" }).click();
+  await expect(cashier.getByRole("dialog")).toContainText("New maturity");
+  await cashier.getByRole("button", { name: "Confirm and post" }).click();
+  await expect(cashier.getByRole("heading", { name: "Renewal posted" })).toBeVisible();
+  const renewed = (await cashier.locator("b", { hasText: /PT-/ }).first().textContent())!.match(/PT-[\w-]+/)![0];
+  expect(renewed).not.toBe(ticket);
+  expect(renewed.startsWith(ticket)).toBe(true);                 // same ticket number with a renewal suffix
+  ticket = renewed;
 });
 
 test("4. redemption: payoff → payment → release by a different user → receipt", async ({ browser }) => {

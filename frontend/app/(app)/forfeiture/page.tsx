@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { Button } from "@/components/ui/button";
 import { Alert, Badge, Dialog, DialogContent, Input, Textarea } from "@/components/ui/primitives";
@@ -39,13 +39,13 @@ export default function Forfeiture() {
         {!data?.contracts.length ? <EmptyState title={tr("No overdue contracts")} /> : <div className="space-y-2">{data.contracts.map((c) => (
           <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
             <div><Link className="font-medium text-primary hover:underline" href={`/contracts/${c.id}`}>{c.contract_number}</Link> · {c.customer.full_name_en}
-              <p className="text-xs text-muted-foreground">Grace ended {c.grace_end_date} · {c.days_overdue} days overdue · payoff <Money value={c.quote?.total} currency={c.currency} /></p></div>
+              <p className="text-xs text-muted-foreground">{tr("Grace ended {d} · {n} days overdue · payoff", { d: c.grace_end_date, n: c.days_overdue })} <Money value={c.quote?.total} currency={c.currency} /></p></div>
             <div className="flex items-center gap-2"><StatusBadge status={c.status} />{c.eligibility.eligible ? <Badge tone="danger">{tr("Eligible for review")}</Badge> : <Badge tone="outline">{tr("Not eligible")}</Badge>}
               <Button size="sm" variant="outline" onClick={() => setSel(c)}>{tr("Evidence")}</Button></div>
           </div>))}</div>}
       </Section>
       <Section title={tr("Forfeiture reviews")} className="mt-4"><DataTable<Review> path="/forfeiture/reviews" columns={rcols} refreshKey={tick} /></Section>
-      <Dialog open={!!sel} onOpenChange={(o) => !o && setSel(null)}><DialogContent wide title={`Eligibility evidence — ${sel?.contract_number}`}>
+      <Dialog open={!!sel} onOpenChange={(o) => !o && setSel(null)}><DialogContent wide title={`${tr("Eligibility evidence")} — ${sel?.contract_number}`}>
         {sel && <><RuleList items={sel.eligibility.checks} />
           <pre className="max-h-40 overflow-auto rounded-md bg-muted p-3 text-xs">{JSON.stringify(sel.eligibility.evidence, null, 2)}</pre>
           {sel.eligibility.eligible && sel.status === "ACTIVE" && can("forfeiture.request") && <>
@@ -53,8 +53,8 @@ export default function Forfeiture() {
             <Field label={tr("Notes")}><Textarea value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
             <Alert tone="info">{tr("Opening a review sends a FORFEITURE request to the owner. A customer payment before approval cancels the review (BR-FOR-003).")}</Alert>
             <div className="flex justify-end"><Button variant="destructive" disabled={f.legal.length < 2} onClick={async () => {
-              try { await api.post(`/contracts/${sel.id}/forfeiture-reviews`, { legal_check_reference: f.legal, notes: f.notes || null }); toast.success("Review opened and sent for owner approval"); setSel(null); reload(); setTick((t) => t + 1); }
-              catch (e) { toast.error((e as Error).message); } }}>{tr("Open forfeiture review")}</Button></div></>}
+              try { await api.post(`/contracts/${sel.id}/forfeiture-reviews`, { legal_check_reference: f.legal, notes: f.notes || null }); toast.success(tr("Review opened and sent for owner approval")); setSel(null); reload(); setTick((t) => t + 1); }
+              catch (e) { toast.error(errorMessage(e)); } }}>{tr("Open forfeiture review")}</Button></div></>}
         </>}
       </DialogContent></Dialog>
     </>

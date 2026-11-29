@@ -52,7 +52,7 @@ export default function NewCustomer() {
     if (dups) body[dups.match === "id" ? "duplicate_override_reason" : "confirm_possible_duplicate_reason"] = reason;
     try {
       const c = await api.post<{ id: string; customer_number: string }>("/customers", body);
-      toast.success(`Customer ${c.customer_number} registered`);
+      toast.success(tr("Customer {n} registered", { n: c.customer_number }));
       router.push(`/customers/${c.id}`);
     } catch (e) {
       if (e instanceof ApiError && e.code === "POSSIBLE_DUPLICATE")

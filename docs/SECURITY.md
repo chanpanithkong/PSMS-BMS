@@ -31,7 +31,8 @@ No compliance with any standard is claimed (SRS CN-07). Reference: OWASP ASVS co
 
 ## Hardening in the delivered configuration
 * Containers run as non-root; API and DB ports are not published; OpenAPI docs disabled unless `EXPOSE_DOCS=true` outside production.
-* API sends CSP `default-src 'none'`, X-Frame-Options DENY, nosniff, Referrer-Policy, HSTS when secure cookies are on. The frontend sends X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy.
+* API sends CSP `default-src 'none'`, X-Frame-Options DENY, nosniff, Referrer-Policy, HSTS when secure cookies are on. The frontend sends a Content-Security-Policy (same origin only; `'unsafe-inline'` for the Next.js bootstrap), Cross-Origin-Opener/Resource/Embedder-Policy, X-Frame-Options, nosniff, Referrer-Policy and Permissions-Policy.
+* Scans (docs/TESTING.md): pip-audit and npm audit clean, Bandit 0 findings, OWASP ZAP baseline 0 failures.
 * Structured JSON logs with request ID; passwords, tokens and ID numbers are never logged; 500 errors return a reference ID only.
 
 ## HTTPS (NFR-SEC-005)
@@ -60,4 +61,4 @@ outside the repository — without it no backup can be restored.
 
 ## Operator responsibilities / open items
 Host disk/volume encryption (BitLocker, LUKS), the off-site copy of backups in a separate account, WAL archiving,
-dependency and image scanning in CI, and an independent penetration test (NFR-SEC-014) remain hosting/operations tasks.
+running the scans in CI on every change, and an independent penetration test (NFR-SEC-014) remain operations tasks.

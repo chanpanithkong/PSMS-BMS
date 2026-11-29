@@ -17,6 +17,7 @@ import struct
 import sys
 from typing import BinaryIO
 
+from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 MAGIC = b"PSMSENC1"
@@ -82,7 +83,7 @@ def decrypt(src: BinaryIO, dst: BinaryIO, key: str | None = None) -> None:
             try:
                 dst.write(aes.decrypt(nonce, ct, aad))
                 break
-            except Exception:  # noqa: BLE001 - InvalidTag for the other marker
+            except InvalidTag:  # nosec B112 - the chunk carries the other end marker; tried next
                 continue
         else:
             raise BackupCryptoError("Encrypted backup is damaged or the key is wrong")

@@ -22,7 +22,7 @@ export default function BranchProfile() {
   if (!b) return null;
   const save = async () => {
     setBusy(true);
-    try { await api.put("/branch-profile", { ...form, name_km: form!.name_km || null, address: form!.address || null, phone: form!.phone || null }); toast.success("Branch profile saved"); setForm(null); reload(); }
+    try { await api.put("/branch-profile", { ...form, name_km: form!.name_km || null, address: form!.address || null, phone: form!.phone || null }); toast.success(tr("Branch profile saved")); setForm(null); reload(); }
     catch (e) { toast.error(errorMessage(e)); } finally { setBusy(false); }
   };
   return (

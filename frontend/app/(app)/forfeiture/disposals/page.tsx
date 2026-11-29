@@ -1,4 +1,5 @@
 "use client";
+import { label } from "@/lib/utils";
 import { t as tr } from "@/lib/i18n";
 import Link from "next/link";
 import { useRef, useState } from "react";
@@ -38,15 +39,15 @@ export default function Disposals() {
       <PageHeader title={tr("Disposal processing")} crumbs={[{ label: "Forfeiture & disposal" }, { label: "Disposal processing" }]}
         description={tr("Only forfeited items with an owner-approved disposal may be disposed of; sale below the approved minimum needs a new approval (BR-DSP-001). Surplus/deficit is computed and recorded per policy.")} />
       {!methods.length && <Alert tone="warning" className="mb-4">{tr("Disposal methods have not been configured and approved (OQ-19).")}</Alert>}
-      {result && <Alert tone="success" className="mb-4" title={`Disposal ${String(result.disposal_number)} recorded`}>
-        Proceeds {String(result.proceeds)}, outstanding at forfeiture (apportioned) {String(result.outstanding_apportioned)}, surplus/deficit <b>{String(result.surplus_deficit)}</b> — handling: {String(result.surplus_handling)}.</Alert>}
+      {result && <Alert tone="success" className="mb-4" title={tr("Disposal {n} recorded", { n: String(result.disposal_number) })}>
+        {tr("Proceeds {p}, outstanding at forfeiture (apportioned) {o}, surplus/deficit {s} — handling: {h}.", { p: String(result.proceeds), o: String(result.outstanding_apportioned), s: String(result.surplus_deficit), h: tr(label(String(result.surplus_handling))) })}</Alert>}
       <DataTable<FI> path="/forfeiture/items" columns={cols} refreshKey={tick} />
       {mode?.kind === "request" && <ConfirmDialog open onOpenChange={(o) => !o && setMode(null)} title={`${tr("Request disposal")} — ${mode.it.item_number}`} confirmLabel={tr("Send to owner")} requireReason="Reason"
         lines={[["Method", <NativeSelect key="m" value={req.method} onChange={(e) => setReq({ ...req, method: e.target.value })}>{methods.map((m) => <option key={m}>{m}</option>)}</NativeSelect>],
           ["Minimum price", <MoneyInput key="p" value={req.minimum_price} onChange={(x) => setReq({ ...req, minimum_price: x })} currency={mode.it.currency} />],
           ["Valuation basis", <Input key="v" value={req.valuation_basis} onChange={(e) => setReq({ ...req, valuation_basis: e.target.value })} />]]}
-        effect="The owner must approve the disposal method and minimum price."
-        onConfirm={async (reason) => { await api.post(`/items/${mode.it.id}/disposal-requests`, { ...req, reason }); toast.success("Disposal request sent"); setTick((t) => t + 1); }} />}
+        effect={tr("The owner must approve the disposal method and minimum price.")}
+        onConfirm={async (reason) => { await api.post(`/items/${mode.it.id}/disposal-requests`, { ...req, reason }); toast.success(tr("Disposal request sent")); setTick((t) => t + 1); }} />}
       {mode?.kind === "record" && <ConfirmDialog open onOpenChange={(o) => !o && setMode(null)} title={`${tr("Record disposal")} — ${mode.it.item_number}`} confirmLabel={tr("Record disposal")}
         lines={[["Approved", mode.it.disposal_approval ? `${mode.it.disposal_approval.method}, minimum ${mode.it.disposal_approval.minimum_price}` : "—"],
           ["Sale price", <MoneyInput key="s" value={rec.sale_price} onChange={(x) => setRec({ ...rec, sale_price: x })} currency={mode.it.currency} />],
@@ -57,7 +58,7 @@ export default function Disposals() {
         onConfirm={async () => {
           const r = await api.post<Record<string, unknown>>(`/items/${mode.it.id}/disposals`, { sale_price: rec.sale_price, costs: rec.costs || "0", buyer: rec.buyer ? { name: rec.buyer } : null,
             proceeds_method: rec.method, cashier_session_id: rec.method === "CASH" ? session?.id : null, reference: rec.reference || null }, key.current);
-          setResult(r); setTick((t) => t + 1); toast.success("Disposal recorded");
+          setResult(r); setTick((t) => t + 1); toast.success(tr("Disposal recorded"));
         }} />}
       <p className="mt-3 text-xs text-muted-foreground">{tr("Field-level calculations are performed by the server; see")} <Link className="underline" href="/forfeiture/history">{tr("disposal history")}</Link> {tr("for results.")}</p>
     </>

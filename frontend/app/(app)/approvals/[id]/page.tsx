@@ -5,6 +5,7 @@ import { use, useState } from "react";
 import { Check, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
+import { label } from "@/lib/utils";
 import { useSession } from "@/lib/session";
 import { Button } from "@/components/ui/button";
 import { Alert, Textarea } from "@/components/ui/primitives";
@@ -46,7 +47,7 @@ export default function ApprovalDetail({ params }: { params: Promise<{ id: strin
   if (!a) return null;
   const decide = async (decision: "APPROVE" | "REJECT") => {
     setBusy(true);
-    try { const r = await api.post<Approval>(`/approval-requests/${id}/decision`, { decision, note: note || null }); toast.success(r.status === "PENDING" ? `Approval ${r.approvals.length} of ${r.required_approvals} recorded` : `Request ${r.status.toLowerCase()}`); reload(); }
+    try { const r = await api.post<Approval>(`/approval-requests/${id}/decision`, { decision, note: note || null }); toast.success(r.status === "PENDING" ? tr("Approval {a} of {b} recorded", { a: r.approvals.length, b: r.required_approvals }) : tr("Request {s}", { s: tr(label(r.status)) })); reload(); }
     catch (e) { toast.error(errorMessage(e)); } finally { setBusy(false); }
   };
   const approvedByMe = a.approvals.some((x) => x.user_id === me?.id);

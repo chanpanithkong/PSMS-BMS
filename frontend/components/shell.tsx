@@ -3,9 +3,9 @@ import { t as tr } from "@/lib/i18n";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Bell, CalendarDays, Check, ChevronDown, ChevronRight, KeyRound, Languages, LogOut, Maximize2, Minimize2, MonitorSmartphone, Moon, Palette, PanelLeft, Search, ShieldCheck, Sun, Type, Wallet } from "lucide-react";
+import { Bell, CalendarDays, ChevronDown, ChevronRight, KeyRound, LogOut, Maximize2, Minimize2, MonitorSmartphone, Moon, PanelLeft, Search, ShieldCheck, Sun, UserRound, Wallet } from "lucide-react";
 import { api } from "@/lib/api";
-import { KHMER_ENABLED, localName, t } from "@/lib/i18n";
+import { localName, t, ts } from "@/lib/i18n";
 import { NAV, ROLE_LABEL, navForPath } from "@/lib/nav";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -31,46 +31,52 @@ const textListeners = new Set<() => void>();
 const subscribeText = (fn: () => void) => { textListeners.add(fn); return () => { textListeners.delete(fn); }; };
 const readText = () => document.documentElement.getAttribute("data-text") ?? "md";
 
-/** Interface text size (scales the root font, so every rem-based size follows). Saved per browser. */
-function TextSizeMenu() {
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return <div className="flex items-center justify-between gap-3"><span className="text-[13px] text-muted-foreground">{tr(label)}</span>{children}</div>;
+}
+
+/** Display preferences (text size, theme, accent, full screen), kept per browser and shown in the profile menu. */
+function DisplaySettings() {
   const size = useSyncExternalStore(subscribeText, readText, () => "md");
-  const idx = TEXT_SIZES.findIndex((s) => s.id === size);
-  const step = (d: number) => { const n = TEXT_SIZES[idx + d]; if (n) setAppearance("text", n.id); };
+  const full = useSyncExternalStore(subscribeFullscreen, () => !!document.fullscreenElement, () => false);
+  const fsSupported = useSyncExternalStore(noopSubscribe, () => !!document.fullscreenEnabled, () => false);
+  const [theme, setTheme] = useState(() => load("psms.theme") ?? "light");     // the menu content renders only in the browser
+  const [accent, setAccent] = useState(() => load("psms.accent") ?? "emerald");
+  const seg = "flex rounded-lg border bg-muted/40 p-0.5";
+  const opt = (on: boolean) => cn("flex h-6 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors",
+    on ? "bg-card text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground");
   return (
-    <DropdownMenu>
-      <Tip label={tr("Text size")}><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label={tr("Text size")}><Type /></Button></DropdownMenuTrigger></Tip>
-      <DropdownMenuContent align="end" className="w-52">
-        <DropdownMenuLabel>{tr("Text size")}</DropdownMenuLabel>
-        <div className="flex items-center gap-1 px-2 pb-2">
-          <Button variant="outline" size="sm" className="h-8 flex-1 text-xs" disabled={idx <= 0} onClick={() => step(-1)} aria-label={tr("Smaller text")}>{tr("A−")}</Button>
-          <Button variant="outline" size="sm" className="h-8 flex-1 text-xs" disabled={size === "md"} onClick={() => setAppearance("text", "md")}>{tr("Reset")}</Button>
-          <Button variant="outline" size="sm" className="h-8 flex-1 text-sm font-semibold" disabled={idx >= TEXT_SIZES.length - 1} onClick={() => step(1)} aria-label={tr("Larger text")}>{tr("A+")}</Button>
-        </div>
-        <DropdownMenuSeparator />
-        {TEXT_SIZES.map((s) => (
-          <DropdownMenuItem key={s.id} onSelect={(e) => { e.preventDefault(); setAppearance("text", s.id); }}>
-            {tr(s.label)}{size === s.id && <Check className="ml-auto" />}</DropdownMenuItem>))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <div className="space-y-2 px-3.5 py-2.5">
+      <p className="text-[10.5px] font-semibold tracking-wider text-muted-foreground uppercase">{tr("Display")}</p>
+      <Row label="Theme"><div className={seg}>{([["light", "Light", Sun], ["dark", "Dark", Moon]] as const).map(([v, l, I]) =>
+        <button key={v} type="button" aria-pressed={theme === v} className={opt(theme === v)} onClick={() => { setAppearance("theme", v); setTheme(v); }}><I className="size-3.5" />{tr(l)}</button>)}</div></Row>
+      <Row label="Accent"><div className="flex gap-1.5">{Object.entries(ACCENTS).map(([v, c]) =>
+        <button key={v} type="button" aria-label={`${v} accent`} aria-pressed={accent === v} onClick={() => { setAppearance("accent", v); setAccent(v); }}
+          className={cn("size-4 cursor-pointer rounded-full ring-offset-2 ring-offset-popover transition-shadow", accent === v && "ring-2 ring-foreground/60")} style={{ background: c }} />)}</div></Row>
+      <Row label="Text size"><div className={seg}>{TEXT_SIZES.map((t2) =>
+        <button key={t2.id} type="button" aria-pressed={size === t2.id} aria-label={tr(t2.label)} title={tr(t2.label)} className={opt(size === t2.id)}
+          onClick={() => setAppearance("text", t2.id)}><span style={{ fontSize: { sm: 11, md: 12.5, lg: 14, xl: 15.5 }[t2.id] }}>A</span></button>)}</div></Row>
+      {fsSupported && <Row label="Full screen"><button type="button" className={cn(opt(full), "border")}
+        onClick={() => void (full ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => undefined)}>
+        {full ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}{full ? tr("Exit") : tr("Enter")}</button></Row>}
+    </div>
   );
 }
 
 const subscribeFullscreen = (fn: () => void) => { document.addEventListener("fullscreenchange", fn); return () => document.removeEventListener("fullscreenchange", fn); };
 const noopSubscribe = () => () => {};
 
-/** Full screen for counter terminals; hidden where the browser does not allow it. */
-function FullscreenButton() {
-  const full = useSyncExternalStore(subscribeFullscreen, () => !!document.fullscreenElement, () => false);
-  const supported = useSyncExternalStore(noopSubscribe, () => !!document.fullscreenEnabled, () => false);
-  if (!supported) return null;
-  const label = full ? tr("Exit full screen") : tr("Full screen");
+/** Interface language: a two-option switch, saved per user (FR-DOC-010). */
+function LanguageSwitch() {
+  const { lang, setLang } = useSession();
   return (
-    <Tip label={label}>
-      <Button variant="ghost" size="icon" className="size-8" aria-label={label}
-        onClick={() => void (full ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => undefined)}>
-        {full ? <Minimize2 /> : <Maximize2 />}
-      </Button>
-    </Tip>
+    <div role="group" aria-label={tr("Interface language")} className={cn(CONTROL, "hidden items-center gap-0.5 p-1 sm:flex")}>
+      {(["en", "km"] as const).map((l) => (
+        <button key={l} type="button" aria-pressed={lang === l} onClick={() => setLang(l)}
+          className={cn("h-8 cursor-pointer rounded-full px-3 text-xs font-semibold transition-colors",
+            lang === l ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-accent hover:text-foreground")}>
+          {l === "en" ? "EN" : <span lang="km" className="font-[family-name:var(--font-khmer)] text-[13px] leading-none">ខ្មែរ</span>}</button>))}
+    </div>
   );
 }
 
@@ -158,38 +164,66 @@ function useCounts() {
     } catch { /* ignore */ }
   }, []);
   useEffect(() => { loadCounts(); const h = setInterval(loadCounts, 60_000); return () => clearInterval(h); }, [loadCounts, path]);
-  return counts;
+  return { ...counts, reload: loadCounts };
 }
 
-const ACCENTS: Record<string, string> = { emerald: "oklch(0.47 0.095 168)", blue: "oklch(0.5 0.16 255)", violet: "oklch(0.5 0.18 295)", amber: "oklch(0.55 0.13 60)" };
+interface Note { id: string; title: string; body: string; link: string | null; severity: string; created_at: string; read_at: string | null }
 
-/** Theme and accent colour (per browser), in the header between language and notifications. */
-function AppearanceMenu() {
-  const [theme, setTheme] = useState("light");
-  const [accent, setAccent] = useState("emerald");
-  useEffect(() => { setTheme(load("psms.theme") ?? "light"); setAccent(load("psms.accent") ?? "emerald"); }, []);
-  const apply = (k: "theme" | "accent", v: string) => {
-    setAppearance(k, v);
-    if (k === "theme") setTheme(v);
-    if (k === "accent") setAccent(v);
-  };
+function ago(iso: string): string {
+  const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (m < 1) return tr("just now");
+  if (m < 60) return tr("{n} min ago", { n: m });
+  const h = Math.round(m / 60);
+  return h < 24 ? tr("{n} h ago", { n: h }) : new Date(iso).toLocaleDateString();
+}
+
+/** Bell: the latest notifications in a dropdown, mark as read, then on to the full list. */
+function NotificationsMenu({ unread, onChange }: { unread: number; onChange: () => void }) {
+  const router = useRouter();
+  const [items, setItems] = useState<Note[] | null>(null);
+  const load = () => api.get<{ items: Note[] }>("/notifications", { status: "active", page_size: 6 }).then((r) => setItems(r.items)).catch(() => setItems([]));
+  const mark = async (ids?: string[]) => { await api.post("/notifications/mark", { action: "read", ids, all: !ids }).catch(() => undefined); onChange(); load(); };
+  const tone: Record<string, string> = { CRITICAL: "bg-danger", WARNING: "bg-warning", INFO: "bg-primary" };
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="relative size-8 rounded-full" aria-label={tr("Theme and accent")}><Palette />
-        <span aria-hidden className="absolute right-1 bottom-1 size-2 rounded-full ring-2 ring-card" style={{ background: ACCENTS[accent] ?? ACCENTS.emerald }} /></Button></DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuLabel>{tr("Theme")}</DropdownMenuLabel>
-        {[["light", "Light", Sun], ["dark", "Dark", Moon]].map(([v, l, Icon]) => { const I = Icon as typeof Sun; return (
-          <DropdownMenuItem key={v as string} onSelect={(e) => { e.preventDefault(); apply("theme", v as string); }}><I />{tr(l as string)}{theme === v && <Check className="ml-auto" />}</DropdownMenuItem>); })}
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel className="flex items-center gap-1.5"><Palette className="size-3" /> {tr("Accent")}</DropdownMenuLabel>
-        <div className="flex gap-2 px-2 pb-2">{Object.entries(ACCENTS).map(([v, c]) =>
-          <button key={v} aria-label={`${v} accent`} onClick={() => apply("accent", v)} className={cn("size-6 cursor-pointer rounded-full ring-offset-2 ring-offset-popover", accent === v && "ring-2 ring-foreground/60")} style={{ background: c }} />)}</div>
+    <DropdownMenu onOpenChange={(o) => { if (o) load(); }}>
+      <Tip label={tr("Notifications")}>
+        <DropdownMenuTrigger asChild>
+          <button type="button" aria-label={tr("Notifications, {n} unread", { n: unread })}
+            className={cn(CONTROL, "relative grid size-10 shrink-0 cursor-pointer place-items-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[state=open]:bg-accent")}>
+            <Bell className="size-[18px]" />
+            {unread > 0 && <span className="absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full bg-danger px-1 text-[10px] leading-none font-bold text-white ring-2 ring-background">{unread > 99 ? "99+" : unread}</span>}
+          </button>
+        </DropdownMenuTrigger>
+      </Tip>
+      <DropdownMenuContent align="end" sideOffset={8} className="w-80 overflow-hidden p-0">
+        <div className="flex items-center justify-between border-b px-3.5 py-2.5">
+          <p className="text-sm font-semibold">{tr("Notifications")}{unread > 0 && <span className="ml-1.5 rounded-full bg-danger/10 px-1.5 py-px text-[11px] font-semibold text-danger">{unread}</span>}</p>
+          {unread > 0 && <button type="button" onClick={() => mark()} className="cursor-pointer text-xs font-medium text-primary hover:underline">{tr("Mark all read")}</button>}
+        </div>
+        <div className="max-h-[22rem] overflow-y-auto">
+          {items === null ? <p className="px-3.5 py-6 text-center text-sm text-muted-foreground">{tr("Loading…")}</p>
+            : !items.length ? <p className="px-3.5 py-8 text-center text-sm text-muted-foreground">{tr("You are all caught up.")}</p>
+            : items.map((n) => (
+              <DropdownMenuItem key={n.id} className="flex cursor-pointer items-start gap-2.5 rounded-none border-b px-3.5 py-2.5 last:border-0"
+                onSelect={() => { if (!n.read_at) void mark([n.id]); if (n.link) router.push(n.link); }}>
+                <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", n.read_at ? "bg-border" : tone[n.severity] ?? "bg-primary")} />
+                <span className="min-w-0 flex-1">
+                  <span className={cn("block truncate text-sm", !n.read_at && "font-semibold")}>{ts(n.title)}</span>
+                  {n.body && <span className="block truncate text-xs text-muted-foreground">{ts(n.body)}</span>}
+                  <span className="block text-[11px] text-muted-foreground">{ago(n.created_at)}</span>
+                </span>
+              </DropdownMenuItem>))}
+        </div>
+        <Link href="/notifications" className="block border-t bg-muted/40 px-3.5 py-2 text-center text-sm font-medium text-primary hover:bg-muted">{tr("View all notifications")}</Link>
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
+const ACCENTS: Record<string, string> = { emerald: "oklch(0.47 0.095 168)", blue: "oklch(0.5 0.16 255)", violet: "oklch(0.5 0.18 295)", amber: "oklch(0.55 0.13 60)",
+  rose: "oklch(0.52 0.17 12)", slate: "oklch(0.42 0.04 255)" };
+
+/** Theme and accent colour (per browser), in the header between language and notifications. */
 /** Who is signed in (name, role, branch), shown at the bottom of the sidebar. */
 function IdentityCard({ collapsed }: { collapsed: boolean }) {
   const { me } = useSession();
@@ -208,12 +242,12 @@ function IdentityCard({ collapsed }: { collapsed: boolean }) {
     </div>);
 }
 
-function Avatar({ initials, size = "sm" }: { initials: string; size?: "sm" | "lg" }) {
+function Avatar({ initials, size = "sm" }: { initials: string; size?: "sm" | "md" | "lg" }) {
   return (
     <span className={cn("relative grid shrink-0 place-items-center rounded-full bg-gradient-to-br from-primary to-primary/70 font-semibold text-primary-foreground",
-      size === "lg" ? "size-14 text-lg" : "size-8 text-xs")}>
+      size === "lg" ? "size-14 text-lg" : size === "md" ? "size-10 text-sm" : "size-8 text-xs")}>
       {initials}
-      <span aria-hidden className={cn("absolute rounded-full bg-success ring-2 ring-card", size === "lg" ? "right-0 bottom-0 size-3.5" : "-right-0.5 -bottom-0.5 size-2.5")} />
+      <span aria-hidden className={cn("absolute rounded-full bg-success ring-2 ring-card", size === "sm" ? "-right-0.5 -bottom-0.5 size-2.5" : "right-0 bottom-0 size-3")} />
     </span>
   );
 }
@@ -236,26 +270,24 @@ function UserMenu() {
           <ChevronDown className="hidden size-4 text-muted-foreground xl:block" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="bottom" align="end" sideOffset={8} className="w-80 overflow-hidden p-0">
-        <div className="bg-gradient-to-br from-primary/12 via-primary/5 to-transparent px-4 pt-4 pb-3.5">
-          <div className="flex items-center gap-3.5">
-            <Avatar initials={initials} size="lg" />
-            <div className="min-w-0">
-              <p className="truncate text-base font-semibold text-foreground">{me.display_name}</p>
-              <p className="truncate text-xs text-muted-foreground">@{me.username}{me.email ? ` · ${me.email}` : ""}</p>
-            </div>
+      <DropdownMenuContent side="bottom" align="end" sideOffset={8} className="w-72 overflow-hidden p-0">
+        <div className="flex items-center gap-3 bg-gradient-to-br from-primary/10 via-primary/4 to-transparent px-3.5 py-3">
+          <Avatar initials={initials} size="md" />
+          <div className="min-w-0 leading-tight">
+            <p className="truncate text-sm font-semibold text-foreground">{me.display_name}</p>
+            <p className="mt-0.5 truncate text-xs text-muted-foreground">@{me.username} · {roles.join(", ")}</p>
           </div>
-          <div className="mt-3 flex flex-wrap gap-1.5">{roles.map((r) =>
-            <span key={r} className="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-card/80 px-2.5 py-0.5 text-xs font-medium text-foreground"><ShieldCheck className="size-3.5 text-primary" />{r}</span>)}</div>
         </div>
         <div role="separator" className="h-px bg-border" />
-        <div className="p-1.5 [&_[role=menuitem]]:gap-3 [&_[role=menuitem]]:py-2 [&_[role=menuitem]]:text-[0.9rem]">
-          <DropdownMenuItem asChild><Link href="/notifications"><Bell /> {t("nav.notifications")}</Link></DropdownMenuItem>
+        <div className="p-1 [&_[role=menuitem]]:gap-2.5 [&_[role=menuitem]]:py-1.5 [&_[role=menuitem]]:text-sm">
+          <DropdownMenuItem asChild><Link href="/profile"><UserRound /> {tr("My profile")}</Link></DropdownMenuItem>
           <DropdownMenuItem asChild><Link href="/account/password"><KeyRound /> {t("common.changePassword")}</Link></DropdownMenuItem>
           <DropdownMenuItem asChild><Link href="/sessions"><MonitorSmartphone /> {t("common.sessions")}</Link></DropdownMenuItem>
         </div>
         <div role="separator" className="h-px bg-border" />
-        <div className="p-1.5 [&_[role=menuitem]]:gap-3 [&_[role=menuitem]]:py-2 [&_[role=menuitem]]:text-[0.9rem]">
+        <DisplaySettings />
+        <div role="separator" className="h-px bg-border" />
+        <div className="p-1 [&_[role=menuitem]]:gap-2.5 [&_[role=menuitem]]:py-1.5 [&_[role=menuitem]]:text-sm">
           <DropdownMenuItem onSelect={() => logout()} className="text-danger focus:text-danger"><LogOut /> {t("common.signOut")}</DropdownMenuItem>
         </div>
       </DropdownMenuContent>
@@ -294,7 +326,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <TooltipProvider>
       <div className="flex min-h-screen bg-sidebar">
-        <aside data-slot="sidebar" className={cn("no-print sticky top-0 flex h-screen shrink-0 flex-col text-sidebar-foreground transition-[width] duration-200", collapsed ? "w-[3.75rem]" : "w-64")}>
+        <aside data-slot="sidebar" className={cn("no-print sticky top-0 flex h-screen shrink-0 flex-col text-sidebar-foreground transition-[width] duration-200", collapsed ? "w-[4rem]" : "w-[17rem]")}>
           <div className={cn("flex h-16 shrink-0 items-center border-b border-sidebar-border px-3", collapsed && "justify-center px-0")}>
             <Link href="/" className="flex min-w-0 items-center gap-3 rounded-lg">
               <span className="relative grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-primary to-primary/75 text-primary-foreground shadow-sm ring-1 ring-primary/20">
@@ -311,9 +343,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               return (
                 <div key={s.key} className="mt-3 first:mt-1">
                   {collapsed ? <div className="mx-2 mb-1 h-px bg-sidebar-border first:hidden" /> :
-                    <button onClick={() => toggleSection(s.key)} className="flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase hover:text-foreground">
+                    <button onClick={() => toggleSection(s.key)} className="flex w-full cursor-pointer items-center justify-between rounded-md px-2.5 py-1.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase hover:text-foreground">
                       {tr(s.label)}<ChevronRight className={cn("size-3 transition-transform", open && "rotate-90")} /></button>}
-                  {open && <ul className="mt-0.5 space-y-0.5">{s.items.map((i) => {
+                  {open && <ul className="mt-1 space-y-1">{s.items.map((i) => {
                     const active = current?.href === i.href;
                     const badge = i.badge ? counts[i.badge] : 0;
                     const Icon = i.icon;
@@ -321,9 +353,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       <li key={i.href}>
                         <Tip label={tr(i.label)} disabled={!collapsed}>
                           <Link href={i.href} aria-current={active ? "page" : undefined}
-                            className={cn("group relative flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                            className={cn("group relative flex h-10 items-center gap-3 rounded-lg px-3 text-[0.9375rem] transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                               active && "bg-card font-medium text-foreground shadow-[0_1px_2px_0_rgb(0_0_0/0.06)] ring-1 ring-sidebar-border hover:bg-card", collapsed && "justify-center px-0")}>
-                            <Icon className={cn("size-4 shrink-0 text-muted-foreground group-hover:text-sidebar-accent-foreground", active && "text-primary")} />
+                            <Icon className={cn("size-[18px] shrink-0 text-muted-foreground group-hover:text-sidebar-accent-foreground", active && "text-primary")} />
                             {!collapsed && <span className="flex-1 truncate">{tr(i.label)}</span>}
                             {badge > 0 && (collapsed ? <span className="absolute top-1 right-1.5 size-2 rounded-full bg-danger" />
                               : <span className="grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground tabular">{badge > 99 ? "99+" : badge}</span>)}
@@ -348,25 +380,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </nav>
               <div className="hidden min-w-0 flex-1 justify-center px-2 lg:flex"><GlobalSearch /></div><div className="flex-1 lg:hidden" />
               <div className="flex shrink-0 items-center gap-2">
-                <span className={cn(CONTROL, "hidden items-center gap-1.5 px-3.5 text-xs font-medium whitespace-nowrap text-muted-foreground xl:flex")} title={t("common.businessDate")}>
-                  <CalendarDays className="size-3.5" />{me.business_date}</span>
+                <span className={cn(CONTROL, "hidden items-center gap-2 pr-4 pl-3 whitespace-nowrap xl:flex")} title={t("common.businessDate")}>
+                  <CalendarDays className="size-4 text-muted-foreground" />
+                  <span className="leading-tight"><span className="block text-[10px] font-medium tracking-wide text-muted-foreground uppercase">{t("common.businessDate")}</span>
+                    <span className="block text-[13px] font-semibold text-foreground tabular">{me.business_date}</span></span></span>
                 <CashierChip />
-                <div className={cn(CONTROL, "flex items-center gap-0.5 px-1 [&_button]:rounded-full")}>
-                <TextSizeMenu />
-                <FullscreenButton />
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild><Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs font-semibold"><Languages /><span className="sr-only">{tr("Language")}: </span>{lang === "km" ? "ខ្មែរ" : "EN"}</Button></DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuLabel>{tr("Interface language")}</DropdownMenuLabel>
-                    <DropdownMenuItem onSelect={() => setLang("en")}>{tr("English")}{lang === "en" && <Check className="ml-auto" />}</DropdownMenuItem>
-                    <DropdownMenuItem disabled={!KHMER_ENABLED} onSelect={() => setLang("km")}>ខ្មែរ (Khmer){KHMER_ENABLED ? <span className="ml-auto text-[10px] text-muted-foreground">{tr("draft — under review")}</span> : <span className="ml-auto text-[10px] text-muted-foreground">{tr("pending approval")}</span>}</DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                <AppearanceMenu />
-                <Button asChild variant="ghost" size="icon" className="relative size-8" aria-label={tr("Notifications, {n} unread", { n: counts.notifications })}>
-                  <Link href="/notifications"><Bell />{counts.notifications > 0 && <span className="absolute -top-0.5 -right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-danger px-1 text-[9px] leading-none font-bold text-white ring-2 ring-card">{counts.notifications > 99 ? "99+" : counts.notifications}</span>}</Link>
-                </Button>
-                </div>
+                <LanguageSwitch />
+                <NotificationsMenu unread={counts.notifications} onChange={counts.reload} />
                 <UserMenu />
               </div>
             </header>

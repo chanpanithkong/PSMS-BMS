@@ -99,12 +99,22 @@ html[data-accent="violet"] { --primary: oklch(0.5 0.18 295); --ring: oklch(0.6 0
 html[data-theme="dark"][data-accent="violet"] { --primary: oklch(0.72 0.15 295); --accent: oklch(0.3 0.04 295); --accent-foreground: oklch(0.92 0.03 295); --sidebar-primary: oklch(0.72 0.15 295); --sidebar-accent: oklch(0.29 0.04 295); --sidebar-accent-foreground: oklch(0.95 0.02 295); --chart-1: oklch(0.72 0.15 295); }
 html[data-accent="amber"] { --primary: oklch(0.55 0.13 60); --ring: oklch(0.65 0.12 60); --accent: oklch(0.95 0.03 75); --accent-foreground: oklch(0.34 0.08 60); --sidebar-primary: oklch(0.55 0.13 60); --sidebar-accent: oklch(0.93 0.04 75); --sidebar-accent-foreground: oklch(0.32 0.08 60); --chart-1: oklch(0.6 0.13 60); }
 html[data-theme="dark"][data-accent="amber"] { --primary: oklch(0.78 0.13 70); --accent: oklch(0.3 0.04 70); --accent-foreground: oklch(0.93 0.03 75); --sidebar-primary: oklch(0.78 0.13 70); --sidebar-accent: oklch(0.29 0.04 70); --sidebar-accent-foreground: oklch(0.95 0.02 75); --chart-1: oklch(0.78 0.13 70); }
+html[data-accent="rose"] { --primary: oklch(0.52 0.17 12); --ring: oklch(0.62 0.15 12); --accent: oklch(0.95 0.025 12); --accent-foreground: oklch(0.34 0.09 12); --sidebar-primary: oklch(0.52 0.17 12); --sidebar-accent: oklch(0.93 0.03 12); --sidebar-accent-foreground: oklch(0.32 0.09 12); --chart-1: oklch(0.57 0.16 12); }
+html[data-theme="dark"][data-accent="rose"] { --primary: oklch(0.74 0.14 12); --accent: oklch(0.3 0.04 12); --accent-foreground: oklch(0.93 0.03 12); --sidebar-primary: oklch(0.74 0.14 12); --sidebar-accent: oklch(0.29 0.04 12); --sidebar-accent-foreground: oklch(0.95 0.02 12); --chart-1: oklch(0.74 0.14 12); }
+html[data-accent="slate"] { --primary: oklch(0.42 0.04 255); --ring: oklch(0.55 0.04 255); --accent: oklch(0.95 0.008 255); --accent-foreground: oklch(0.3 0.03 255); --sidebar-primary: oklch(0.42 0.04 255); --sidebar-accent: oklch(0.93 0.01 255); --sidebar-accent-foreground: oklch(0.28 0.03 255); --chart-1: oklch(0.5 0.05 255); }
+html[data-theme="dark"][data-accent="slate"] { --primary: oklch(0.78 0.03 255); --accent: oklch(0.3 0.015 255); --accent-foreground: oklch(0.93 0.01 255); --sidebar-primary: oklch(0.78 0.03 255); --sidebar-accent: oklch(0.29 0.015 255); --sidebar-accent-foreground: oklch(0.95 0.01 255); --chart-1: oklch(0.78 0.03 255); }
 html[data-text="sm"] { font-size: 87.5%; }
 html[data-text="lg"] { font-size: 112.5%; }
 html[data-text="xl"] { font-size: 125%; }
+/* Khmer script reads smaller than Latin at the same size: the Khmer face is drawn 12 % larger (size-adjust, layout.tsx)
+   and Khmer mode adds 4 % to every size (rem-based, so it follows the text-size setting). English is unchanged. */
+html[lang="km"] { font-size: 104%; }
+html[lang="km"][data-text="sm"] { font-size: 91%; }
+html[lang="km"][data-text="lg"] { font-size: 117%; }
+html[lang="km"][data-text="xl"] { font-size: 130%; }
 
 @theme inline {
-  --font-sans: var(--font-inter), var(--font-khmer), "Noto Sans Khmer", "Segoe UI", system-ui, sans-serif;
+  --font-sans: var(--font-inter), var(--font-khmer), "Khmer OS Battambang", "Battambang", "Segoe UI", system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -175,5 +185,5 @@ html[data-text="xl"] { font-size: 125%; }
 :lang(km) body { line-height: 1.7; }
 :lang(km) h1, :lang(km) h2 { line-height: 1.45; letter-spacing: 0; }
 :lang(km) .truncate { padding-block: 0.1em; }
-[lang="km"] { font-family: var(--font-khmer), "Noto Sans Khmer", var(--font-inter), sans-serif; }
+[lang="km"] { font-family: var(--font-inter), var(--font-khmer), "Khmer OS Battambang", "Battambang", sans-serif; }   /* Latin stays in Inter; Khmer characters use Battambang */
 

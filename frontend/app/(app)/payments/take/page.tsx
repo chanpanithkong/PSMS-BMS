@@ -42,7 +42,7 @@ function Take() {
     try {
       const r = await api.post<PaymentResult>(`/contracts/${c!.id}/payments`, { amount, currency: cur, method, reference: reference || null,
         cashier_session_id: method === "CASH" ? session?.id : null, duplicate_confirmation_reason: dupReason || null }, key.current);
-      setResult(r); toast.success(`Payment posted · receipt ${r.receipt_number}`); key.current = newKey(); setDupReason(null);
+      setResult(r); toast.success(tr("Payment posted · receipt {n}", { n: r.receipt_number })); key.current = newKey(); setDupReason(null);
     } catch (e) {
       if (e instanceof ApiError && e.code === "POSSIBLE_DUPLICATE") { setDupReason(""); toast.warning(e.problem.detail); return; }
       throw e;

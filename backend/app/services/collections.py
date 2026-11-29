@@ -315,6 +315,44 @@ def recomputed_cache(db: Session, c: PawnContract) -> dict:
     }
 
 
+INTEGRITY_CHUNK = 1000
+
+
+def recomputed_cache_many(db: Session, contracts: list[PawnContract]) -> dict:
+    """recomputed_cache() for many contracts with grouped queries; identical results."""
+    from collections import defaultdict
+    from app.models.contracts import ContractRenewal, ContractTerms
+    ids = [c.id for c in contracts]
+    versions = defaultdict(list)
+    for v in db.execute(select(ContractTerms).where(ContractTerms.contract_id.in_(ids or [None]))
+                        .order_by(ContractTerms.contract_id, ContractTerms.version_no.desc())).scalars():
+        versions[v.contract_id].append(v)
+    payments = defaultdict(list)
+    for p in db.execute(select(Payment).where(Payment.contract_id.in_(ids or [None]), Payment.status == "POSTED")
+                        .order_by(Payment.received_at)).scalars():
+        payments[p.contract_id].append(p)
+    renewals = dict(db.execute(select(ContractRenewal.contract_id, func.count()).where(
+        ContractRenewal.contract_id.in_(ids or [None]), ContractRenewal.reversed_at.is_(None)).group_by(ContractRenewal.contract_id)).all())
+    out = {}
+    for c in contracts:
+        terms = next(v for v in versions[c.id] if v.id == c.current_terms_id)
+        epoch = []
+        for v in versions[c.id]:
+            if v.version_no > terms.version_no:
+                continue
+            epoch.append(v.id)
+            if v.reason in ("ORIGINAL", "RENEWAL"):
+                break
+        posted = [p for p in payments[c.id] if p.terms_id in epoch]
+        paid_to = [terms.accrual_start_date] + [p.interest_paid_to_after for p in posted
+                                                if p.terms_id == terms.id and p.interest_paid_to_after]
+        out[c.id] = {"interest_paid_to": max(paid_to),
+                     "overdue_charged_to": posted[-1].overdue_charged_to_after if posted else None,
+                     "maturity_date": terms.maturity_date, "grace_end_date": terms.grace_end_date,
+                     "renewal_count": renewals.get(c.id, 0)}
+    return out
+
+
 def integrity_check(db: Session, branch_id: uuid.UUID) -> dict:
     """NFR-INT-004 / FR-PAY-012: allocations equal payments, no negative component balances, redeemed contracts settled,
     and every cached contract field equals its recomputation from the ledger and term history."""
@@ -328,22 +366,27 @@ def integrity_check(db: Session, branch_id: uuid.UUID) -> dict:
         if alloc != amount:
             diffs.append({"type": "ALLOCATION_MISMATCH", "receipt": num, "amount": str(amount), "allocated": str(alloc)})
     checked = 0
-    for c in db.execute(select(PawnContract).where(PawnContract.branch_id == branch_id,
-                                                   PawnContract.status.in_(("ACTIVE", "REDEMPTION_PAID", "REDEEMED", "FORFEITURE_REVIEW")))).scalars():
-        sums = ledger.component_sums(db, c.id)
-        st = ledger.state(db, c)
-        for comp, v in (("PRINCIPAL", st.principal), ("INTEREST", st.interest_due), ("FEE", st.fees_due), ("OVERDUE", st.overdue_due)):
-            if v < 0:
-                diffs.append({"type": "NEGATIVE_BALANCE", "contract": c.contract_number, "component": comp, "value": str(v)})
-        if c.status == "REDEMPTION_PAID" and ledger.outstanding_total(st) != 0:
-            diffs.append({"type": "REDEEMED_WITH_BALANCE", "contract": c.contract_number})
-        checked += 1
-        for field, expected in recomputed_cache(db, c).items():
-            cached = getattr(c, field)
-            if cached != expected:
-                diffs.append({"type": "CACHE_MISMATCH", "contract": c.contract_number, "field": field,
-                              "cached": str(cached) if cached is not None else None,
-                              "recomputed": str(expected) if expected is not None else None})
+    q = select(PawnContract).where(PawnContract.branch_id == branch_id,
+                                   PawnContract.status.in_(("ACTIVE", "REDEMPTION_PAID", "REDEEMED", "FORFEITURE_REVIEW")))
+    all_contracts = db.execute(q.order_by(PawnContract.id)).scalars().all()
+    for i in range(0, len(all_contracts), INTEGRITY_CHUNK):            # grouped queries per chunk (NFR-PERF-006)
+        chunk = all_contracts[i:i + INTEGRITY_CHUNK]
+        states = ledger.states_many(db, chunk)
+        caches = recomputed_cache_many(db, chunk)
+        for c in chunk:
+            st = states[c.id]
+            for comp, v in (("PRINCIPAL", st.principal), ("INTEREST", st.interest_due), ("FEE", st.fees_due), ("OVERDUE", st.overdue_due)):
+                if v < 0:
+                    diffs.append({"type": "NEGATIVE_BALANCE", "contract": c.contract_number, "component": comp, "value": str(v)})
+            if c.status == "REDEMPTION_PAID" and ledger.outstanding_total(st) != 0:
+                diffs.append({"type": "REDEEMED_WITH_BALANCE", "contract": c.contract_number})
+            checked += 1
+            for field, expected in caches[c.id].items():
+                cached = getattr(c, field)
+                if cached != expected:
+                    diffs.append({"type": "CACHE_MISMATCH", "contract": c.contract_number, "field": field,
+                                  "cached": str(cached) if cached is not None else None,
+                                  "recomputed": str(expected) if expected is not None else None})
     return {"checked_payments": len(rows), "checked_contracts": checked, "differences": diffs}
 
 

@@ -60,7 +60,7 @@ function Wizard() {
       if (submit) {
         const s = await api.post<{ status: string }>(`/contracts/${c.id}/submit`, {});
         toast.success(s.status === "APPROVED" ? `Contract ${c.draft_number} approved — ready for disbursement` : `Contract ${c.draft_number} sent for approval`);
-      } else toast.success(`Draft ${c.draft_number} saved`);
+      } else toast.success(tr("Draft {n} saved", { n: c.draft_number }));
       router.push(`/contracts/${c.id}`);
     } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(false); }
   };

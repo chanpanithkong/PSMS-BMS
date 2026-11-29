@@ -39,7 +39,8 @@ export function label(v: string | null | undefined): string {
 
 /** Decimal-string validation for money inputs (no float parsing). */
 export function isDecimal(v: string, maxDecimals = 2): boolean {
-  return new RegExp(`^\\d{1,15}(\\.\\d{1,${maxDecimals}})?$`).test(v.trim());
+  const frac = maxDecimals > 0 ? `(\\.\\d{1,${maxDecimals}})?` : "";   // KHR has no minor units
+  return new RegExp(`^\\d{1,15}${frac}$`).test(v.trim());
 }
 
 export function minorUnits(currency: string): number {

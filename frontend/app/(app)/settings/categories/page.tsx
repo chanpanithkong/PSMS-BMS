@@ -23,7 +23,7 @@ export default function Categories() {
       const body = { code: edit!.code, name_en: edit!.name_en, name_km: edit!.name_km || null, attribute_schema: edit!.attribute_schema.map((a) => ({ ...a, options: a.type === "select" ? a.options : [], unit: a.unit || null })),
         condition_checklist: edit!.condition_checklist, max_ltv: edit!.max_ltv || null, min_photos: edit!.min_photos, is_active: edit!.is_active };
       if (edit!.id) await api.put(`/item-categories/${edit!.id}`, body); else await api.post("/item-categories", body);
-      toast.success("Category saved"); setEdit(null); reload();
+      toast.success(tr("Category saved")); setEdit(null); reload();
     } catch (e) { toast.error(errorMessage(e)); }
   };
   const upAttr = (i: number, k: keyof Attr, v: unknown) => setEdit({ ...edit!, attribute_schema: edit!.attribute_schema.map((a, j) => j === i ? { ...a, [k]: v } : a) });

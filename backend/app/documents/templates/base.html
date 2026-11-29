@@ -5,10 +5,10 @@
 <title>{{ title }}</title>
 <style>
   @page { size: {{ page_size or "A4" }}; margin: 14mm 12mm 16mm 12mm;
-    @bottom-left { content: "{{ document_number }} · {{ generated_at }}"; font-size: 7pt; color: #666; font-family: "Noto Sans", "Noto Sans Khmer", sans-serif; }
-    @bottom-right { content: "{{ L.page }}" counter(page) "{{ L.of }}" counter(pages); font-size: 7pt; color: #666; font-family: "Noto Sans", "Noto Sans Khmer", sans-serif; } }
-  body { font-family: "Noto Sans", "Noto Sans Khmer", "DejaVu Sans", sans-serif; font-size: 9.5pt; color: #111; }
-  html[lang="km"] body { font-family: "Noto Sans Khmer", "Noto Sans", "DejaVu Sans", sans-serif; line-height: 1.55; }
+    @bottom-left { content: "{{ document_number }} · {{ generated_at }}"; font-size: 7pt; color: #666; font-family: "Noto Sans", "Khmer OS Battambang", "Noto Sans Khmer", sans-serif; }
+    @bottom-right { content: "{{ L.page }}" counter(page) "{{ L.of }}" counter(pages); font-size: 7pt; color: #666; font-family: "Noto Sans", "Khmer OS Battambang", "Noto Sans Khmer", sans-serif; } }
+  body { font-family: "Noto Sans", "Khmer OS Battambang", "Noto Sans Khmer", "DejaVu Sans", sans-serif; font-size: 9.5pt; color: #111; }
+  html[lang="km"] body { font-family: "Khmer OS Battambang", "Noto Sans Khmer", "Noto Sans", "DejaVu Sans", sans-serif; line-height: 1.6; }
   h1 { font-size: 15pt; margin: 0 0 2mm; } h2 { font-size: 11pt; margin: 5mm 0 2mm; border-bottom: 1px solid #ccc; padding-bottom: 1mm; }
   .head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #111; padding-bottom: 3mm; margin-bottom: 3mm; }
   .shop { font-size: 8.5pt; color: #333; } .meta { text-align: right; font-size: 8.5pt; }

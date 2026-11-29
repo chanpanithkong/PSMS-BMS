@@ -66,7 +66,7 @@ export default function ProductEditor({ params }: { params: Promise<{ id: string
   const save = async () => {
     try {
       const r = isNew ? await api.post<Prod>("/loan-products", payload()) : await api.put<Prod>(`/loan-products/${id}`, payload());
-      toast.success("Draft saved"); if (isNew) router.replace(`/settings/products/${r.id}`); else setP({ ...EMPTY, ...r });
+      toast.success(tr("Draft saved")); if (isNew) router.replace(`/settings/products/${r.id}`); else setP({ ...EMPTY, ...r });
     } catch (e) { toast.error(errorMessage(e)); }
   };
   const missing = ["name", "currency", "interest_method", "rate", "min_charge_days", "term_length", "term_unit", "maturity_adjustment", "grace_days", "interest_accrual_end",
@@ -172,7 +172,7 @@ export default function ProductEditor({ params }: { params: Promise<{ id: string
           </Card>; })}</div>}
       </Section>
       <ReasonDialog open={submitOpen} onOpenChange={setSubmitOpen} title={tr("Submit product for approval")} description={tr("A different user with policy.approve (business owner) must approve. Validation checks enabled methods, currencies and maximum rates.")}
-        submitLabel="Submit" onSubmit={async (reason) => { await save(); await api.post(`/loan-products/${id}/submit`, { reason }); toast.success("Submitted for owner approval"); router.refresh(); location.reload(); }} />
+        submitLabel="Submit" onSubmit={async (reason) => { await save(); await api.post(`/loan-products/${id}/submit`, { reason }); toast.success(tr("Submitted for owner approval")); router.refresh(); location.reload(); }} />
     </>
   );
 }

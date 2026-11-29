@@ -178,6 +178,32 @@ class LanguageIn(Strict):
     language: str = Field(pattern="^(en|km)$")
 
 
+class ProfileIn(Strict):
+    display_name: str | None = Field(default=None, min_length=2, max_length=200)
+    email: str | None = Field(default=None, max_length=200)
+
+
+@router.patch("/me")
+def update_profile(body: ProfileIn, actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
+    """Users keep their own display name and email up to date (the email receives password-reset links, FR-AUTH-004).
+    Username, roles and branch stay with the administrator."""
+    import re
+    from app.core.audit import audit
+    u = db.get(User, actor.user_id)
+    before = {"display_name": u.display_name, "email": u.email}
+    if body.display_name is not None:
+        u.display_name = " ".join(body.display_name.split())
+    if body.email is not None:
+        email = body.email.strip().lower() or None
+        if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", email):
+            raise ApiError(422, "VALIDATION_ERROR", "Enter a valid email address", errors=[{"field": "email", "message": "Enter a valid email address"}])
+        u.email = email
+    after = {"display_name": u.display_name, "email": u.email}
+    if after != before:
+        audit(db, actor, "user.profile_update", entity_type="user", entity_id=u.id, before=before, after=after)
+    return _me(db, u)
+
+
 @router.put("/me/language")
 def set_language(body: LanguageIn, actor: Actor = Depends(authenticated), db: Session = Depends(get_db, scope="function")):
     """FR-DOC-010: the user's interface language, kept across devices and sessions."""

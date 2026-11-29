@@ -38,7 +38,7 @@ export default function Users() {
     try {
       if (edit?.id) await api.patch(`/users/${edit.id}`, { display_name: edit.display_name, email: edit.email || null, roles: edit.roles, reason: edit.reason || null, row_version: edit.row_version });
       else await api.post("/users", { username: edit!.username, display_name: edit!.display_name, email: edit!.email || null, roles: edit!.roles ?? [], temporary_password: edit!.temporary_password, reason: edit!.reason || null });
-      toast.success("User saved"); setEdit(null); refresh();
+      toast.success(tr("User saved")); setEdit(null); refresh();
     } catch (e) { toast.error(errorMessage(e)); }
   };
   const doAction = async () => {
@@ -48,7 +48,7 @@ export default function Users() {
       if (action.kind === "reset") await api.post(`/users/${action.u.id}/reset-password`, { temporary_password: pw, reason });
       if (action.kind === "unlock") await api.post(`/users/${action.u.id}/unlock`, { reason });
       if (action.kind === "mfa") await api.post(`/users/${action.u.id}/mfa/reset`, { reason });
-      toast.success("Done"); setAction(null); refresh();
+      toast.success(tr("Done")); setAction(null); refresh();
     } catch (e) { toast.error(errorMessage(e)); }
   };
   return (

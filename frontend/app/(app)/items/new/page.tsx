@@ -66,7 +66,7 @@ function Form() {
         valuation_basis: v.valuation_basis, serial_duplicate_reason: serialDup ? dupReason : null };
       const it = await api.post<{ id: string; item_number: string; valuation_ok: boolean }>("/items", body);
       for (const p of photos) { const fd = new FormData(); fd.append("file", p); fd.append("stage", "INTAKE"); await api.upload(`/items/${it.id}/photos`, fd); }
-      toast.success(`Item ${it.item_number} registered${it.valuation_ok ? "" : " — collateral above market value sent for manager approval"}`);
+      toast.success(it.valuation_ok ? tr("Item {n} registered", { n: it.item_number }) : tr("Item {n} registered — collateral above market value sent for manager approval", { n: it.item_number }));
       router.push(sp.get("return") === "contract" ? `/contracts/new?customer=${customer!.id}` : `/items/${it.id}`);
     } catch (e) {
       if (e instanceof ApiError && e.code === "POSSIBLE_DUPLICATE") setSerialDup(e.problem.duplicates as string[]);

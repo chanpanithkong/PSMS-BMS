@@ -42,7 +42,7 @@ export default function Templates() {
   const upload = async (file: File) => {
     if (!logoFor) return;
     const form = new FormData(); form.append("file", file);
-    try { await api.upload(`/document-templates/${logoFor}/logo`, form); toast.success("Logo added to the draft"); reload(); }
+    try { await api.upload(`/document-templates/${logoFor}/logo`, form); toast.success(tr("Logo added to the draft")); reload(); }
     catch (e) { toast.error(errorMessage(e)); } finally { setLogoFor(null); if (fileRef.current) fileRef.current.value = ""; }
   };
 
@@ -61,7 +61,7 @@ export default function Templates() {
             <Button size="sm" variant="ghost" onClick={() => showPreview(t)}><Eye /> {tr("Preview")}</Button>
             {can("template.manage") && <Button size="sm" variant="ghost" onClick={() => setEdit({ ...t, id: undefined, status: undefined })}>{tr("New version from this")}</Button>}
             {t.status === "DRAFT" && t.is_mine && can("template.manage") && <Button size="sm" variant="ghost" onClick={() => { setLogoFor(t.id); fileRef.current?.click(); }}><ImagePlus /> {tr("Logo")}</Button>}
-            {t.status === "DRAFT" && !t.is_mine && can("template.manage") && <Button size="sm" onClick={async () => { try { await api.post(`/document-templates/${t.id}/activate`); toast.success("Activated"); reload(); } catch (e) { toast.error(errorMessage(e)); } }}>{tr("Activate")}</Button>}
+            {t.status === "DRAFT" && !t.is_mine && can("template.manage") && <Button size="sm" onClick={async () => { try { await api.post(`/document-templates/${t.id}/activate`); toast.success(tr("Activated")); reload(); } catch (e) { toast.error(errorMessage(e)); } }}>{tr("Activate")}</Button>}
             {t.status === "DRAFT" && t.is_mine && <span className="text-xs text-muted-foreground">{tr("awaiting another user")}</span>}
           </TD></TR>)}</TBody></Table></Card>
 
@@ -75,7 +75,7 @@ export default function Templates() {
             className="cursor-pointer rounded border px-1.5 py-0.5 font-mono text-[11px] hover:bg-accent" onClick={() => insert(p.token)}>{p.token}</button>)}</div>}
           <Field label={tr("Footer")}><Input value={edit.footer_text} onChange={(e) => setEdit({ ...edit, footer_text: e.target.value })} /></Field>
           <p className="text-xs text-muted-foreground">{tr("Save the draft, then preview it and add a logo. Another user with template permission reviews the preview and activates it.")}</p>
-          <div className="flex justify-end"><Button disabled={!edit.title} onClick={async () => { try { await api.post("/document-templates", { doc_type: edit.doc_type, language: edit.language, title: edit.title, legal_text: edit.legal_text ?? "", footer_text: edit.footer_text ?? "" }); setEdit(null); reload(); toast.success("Draft created — another user must activate it"); } catch (e) { toast.error(errorMessage(e)); } }}>{tr("Save draft")}</Button></div></>}
+          <div className="flex justify-end"><Button disabled={!edit.title} onClick={async () => { try { await api.post("/document-templates", { doc_type: edit.doc_type, language: edit.language, title: edit.title, legal_text: edit.legal_text ?? "", footer_text: edit.footer_text ?? "" }); setEdit(null); reload(); toast.success(tr("Draft created — another user must activate it")); } catch (e) { toast.error(errorMessage(e)); } }}>{tr("Save draft")}</Button></div></>}
       </DialogContent></Dialog>
 
       <Dialog open={!!preview} onOpenChange={(o) => !o && setPreview(null)}><DialogContent wide title={preview ? `${preview.t.doc_type} v${preview.t.version} (${preview.t.language}) — specimen` : ""}>

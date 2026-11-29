@@ -38,7 +38,7 @@ export default function Roles() {
         {role && perms && <Section title={`${role.code} — ${ts(role.name)}`} className="xl:col-span-3" description={editable ? "Changes require a reason; reducing permissions revokes holders' sessions." : me?.roles.includes(role.code) ? "You cannot change a role you hold (BR-AUT-001)." : "Read only."}
           actions={editable && draft && <div className="flex items-center gap-2"><Input className="w-64" placeholder={tr("Reason for change")} value={reason} onChange={(e) => setReason(e.target.value)} />
             <Button disabled={reason.length < 3} onClick={async () => {
-              try { await api.put(`/roles/${role.id}/permissions`, { permissions: Object.entries(draft).map(([code, max_amount]) => ({ code, max_amount })), reason }); toast.success("Permissions updated"); setDraft(null); setReason(""); reload(); }
+              try { await api.put(`/roles/${role.id}/permissions`, { permissions: Object.entries(draft).map(([code, max_amount]) => ({ code, max_amount })), reason }); toast.success(tr("Permissions updated")); setDraft(null); setReason(""); reload(); }
               catch (e) { toast.error(errorMessage(e)); } }}>{tr("Save")}</Button></div>}>
           <div className="space-y-4">{modules.map((m) => <div key={m}><p className="mb-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{m}</p>
             <div className="grid gap-1.5 md:grid-cols-2">{perms.filter((p) => p.module === m).map((p) => {

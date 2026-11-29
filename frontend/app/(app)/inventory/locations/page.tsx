@@ -20,7 +20,7 @@ export default function Locations() {
     try {
       const body = { code: edit!.code, name: edit!.name, type: edit!.type ?? "VAULT", parent_id: edit!.parent_id || null, capacity: edit!.capacity || null, is_active: edit!.is_active ?? true };
       if (edit!.id) await api.put(`/storage-locations/${edit!.id}`, body); else await api.post("/storage-locations", body);
-      setEdit(null); reload(); toast.success("Location saved");
+      setEdit(null); reload(); toast.success(tr("Location saved"));
     } catch (e) { toast.error(errorMessage(e)); }
   };
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());

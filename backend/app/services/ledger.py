@@ -1,5 +1,6 @@
 """Ledger balance derivation (SRS §8.10, FR-PAY-012). Balances are never stored as editable values."""
 import uuid
+from collections import defaultdict
 from decimal import Decimal
 
 from sqlalchemy import case, func, select
@@ -77,6 +78,46 @@ def state(db: Session, contract: PawnContract, terms: ContractTerms | None = Non
         interest_posted_in_version=Decimal(in_version.get("INTEREST", 0) or 0),
         overdue_posted_in_version=Decimal(in_version.get("OVERDUE", 0) or 0),
     )
+
+
+def states_many(db: Session, contracts: list[PawnContract]) -> dict[uuid.UUID, E.LedgerState]:
+    """state() for many contracts with grouped queries (NFR-PERF-006: daily integrity check); identical results."""
+    ids = [c.id for c in contracts]
+    if not ids:
+        return {}
+    D0 = lambda: defaultdict(lambda: ZERO)  # noqa: E731
+    charges, allocs, wo, inv = defaultdict(D0), defaultdict(D0), defaultdict(D0), defaultdict(D0)
+    for cid, comp, fee, terms_id, amt in db.execute(
+            select(LoanCharge.contract_id, LoanCharge.component, LoanCharge.fee_code, LoanCharge.terms_id, func.sum(LoanCharge.amount))
+            .where(LoanCharge.contract_id.in_(ids), LoanCharge.status == "ACTIVE")
+            .group_by(LoanCharge.contract_id, LoanCharge.component, LoanCharge.fee_code, LoanCharge.terms_id)).all():
+        amt = Decimal(amt or 0)
+        charges[cid][comp] += amt
+        if comp == "WRITE_OFF":
+            wo[cid][fee or "PRINCIPAL"] += amt
+        if comp in ("INTEREST", "OVERDUE"):
+            inv[(cid, terms_id)][comp] += amt
+    for cid, comp, amt in db.execute(select(PaymentAllocation.contract_id, PaymentAllocation.component, func.sum(PaymentAllocation.amount))
+                                     .where(PaymentAllocation.contract_id.in_(ids), PaymentAllocation.status == "ACTIVE")
+                                     .group_by(PaymentAllocation.contract_id, PaymentAllocation.component)).all():
+        allocs[cid][comp] += Decimal(amt or 0)
+    refunded = {cid: Decimal(v) for cid, v in db.execute(
+        select(Refund.contract_id, func.sum(Refund.amount)).where(
+            Refund.contract_id.in_(ids), Refund.source == "CREDIT", Refund.status.in_(("REQUESTED", "APPROVED", "COMPLETED")))
+        .group_by(Refund.contract_id)).all()}
+    out = {}
+    for c in contracts:
+        ch, al, w, iv = charges[c.id], allocs[c.id], wo[c.id], inv[(c.id, c.current_terms_id)]
+        out[c.id] = E.LedgerState(
+            principal=ch["PRINCIPAL"] - al["PRINCIPAL"] + w["PRINCIPAL"],
+            interest_due=ch["INTEREST"] - al["INTEREST"] + w["INTEREST"],
+            fees_due=ch["FEE"] + ch["WAIVER"] - al["FEE"] + w["FEE"],
+            overdue_due=ch["OVERDUE"] - al["OVERDUE"] + w["OVERDUE"],
+            cash_rounding_due=ch["CASH_ROUNDING"] - al["CASH_ROUNDING"],
+            credit=al["CREDIT"] - refunded.get(c.id, ZERO),
+            interest_paid_to=c.interest_paid_to, overdue_charged_to=c.overdue_charged_to,
+            interest_posted_in_version=iv["INTEREST"], overdue_posted_in_version=iv["OVERDUE"])
+    return out
 
 
 def outstanding_total(st: E.LedgerState) -> Decimal:

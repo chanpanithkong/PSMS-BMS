@@ -75,6 +75,8 @@ class _HttpClient:
     """Minimal stdlib HTTP client (the production image ships without httpx) talking to a running API."""
 
     def __init__(self, base: str):
+        if not base.startswith(("http://", "https://")):
+            raise SystemExit("--base-url must start with http:// or https://")
         self.base, self.cookies = base.rstrip("/"), {}
 
     def _send(self, method, url, params=None, json_body=None, files=None, data=None, headers=None):
@@ -103,7 +105,7 @@ class _HttpClient:
         q = ("?" + urllib.parse.urlencode(params)) if params else ""
         req = urllib.request.Request(self.base + url + q, data=body, method=method, headers=h)
         try:
-            with urllib.request.urlopen(req, timeout=120) as r:
+            with urllib.request.urlopen(req, timeout=120) as r:  # nosec B310 - dev tool; --base-url checked to be http(s)
                 return _Resp(r.status, r.read().decode())
         except urllib.error.HTTPError as e:
             return _Resp(e.code, e.read().decode())
@@ -182,7 +184,7 @@ def main():
         sys.exit("Refusing to generate illustrative history when APP_ENV=production")
     if not args.base_url and get_settings().app_env != "test":
         sys.exit("Run with APP_ENV=test so the API honours the back-dated business date (see module docstring)")
-    rnd = random.Random(args.seed)
+    rnd = random.Random(args.seed)  # nosec B311 - reproducible illustrative data, not security
     import os
     os.environ.setdefault("API_RATE_PER_MINUTE", "0")     # the generator posts far faster than a person
     get_settings.cache_clear()

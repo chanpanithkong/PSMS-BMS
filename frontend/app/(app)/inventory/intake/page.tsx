@@ -26,7 +26,7 @@ export default function Intake() {
     { header: "", id: "a", cell: ({ row }) => <Button size="sm" disabled={!sel[row.original.id]?.loc} onClick={async () => {
       try {
         const r = await api.post<{ warning?: string }>(`/items/${row.original.id}/intake`, { location_id: sel[row.original.id].loc, seal_number: sel[row.original.id].seal || null });
-        toast.success(`${row.original.item_number} received into custody`); if (r.warning) toast.warning(r.warning); setTick((t) => t + 1);
+        toast.success(tr("{n} received into custody", { n: row.original.item_number })); if (r.warning) toast.warning(r.warning); setTick((t) => t + 1);
       } catch (e) { toast.error(errorMessage(e)); } }}>{tr("Confirm intake")}</Button> },
   ];
   return (
