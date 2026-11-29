@@ -80,7 +80,11 @@ def downgrade():
     conn.execute(sa.text("DELETE FROM permissions WHERE code IN ('expense.record', 'expense.approve')"))
     op.drop_index("ix_expense_branch_date", table_name="operating_expenses")
     op.drop_table("operating_expenses")
-    conn.execute(sa.text("UPDATE approval_requests SET status = 'CANCELLED' WHERE request_type = 'EXPENSE' AND status = 'PENDING'"))
+    # approval decisions are immutable (trigger); a schema downgrade is the one place EXPENSE history may be removed
+    conn.execute(sa.text("ALTER TABLE approval_decisions DISABLE TRIGGER trg_approval_decisions_immutable"))
+    conn.execute(sa.text("DELETE FROM approval_decisions WHERE request_id IN (SELECT id FROM approval_requests WHERE request_type = 'EXPENSE')"))
+    conn.execute(sa.text("ALTER TABLE approval_decisions ENABLE TRIGGER trg_approval_decisions_immutable"))
+    conn.execute(sa.text("UPDATE notifications SET link = NULL WHERE link = '/cashier/expenses'"))
     conn.execute(sa.text("DELETE FROM approval_requests WHERE request_type = 'EXPENSE'"))
     op.drop_constraint("ck_approval_type", "approval_requests", type_="check")
     op.create_check_constraint("ck_approval_type", "approval_requests", _types())

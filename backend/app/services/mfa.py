@@ -109,8 +109,17 @@ def start_enrolment(db: Session, actor: Actor, user: User) -> dict:
     secret = totp.new_secret()
     user.mfa_pending_secret_enc = encrypt(secret)
     audit(db, actor, "auth.mfa.setup_started", entity_type="user", entity_id=user.id)
-    return {"secret": " ".join(secret[i:i + 4] for i in range(0, len(secret), 4)),
-            "otpauth_uri": totp.otpauth_uri(secret, user.username)}
+    uri = totp.otpauth_uri(secret, user.username)
+    return {"secret": " ".join(secret[i:i + 4] for i in range(0, len(secret), 4)), "otpauth_uri": uri, "qr_svg": _qr(uri)}
+
+
+def _qr(uri: str) -> str | None:
+    """QR code of the setup link as an SVG data URI, for scanning with an authenticator app."""
+    try:
+        import segno
+    except ImportError:                       # optional dependency; the typed key still works
+        return None
+    return segno.make(uri, error="m").svg_data_uri(scale=5, border=2, dark="#1F2A2E")
 
 
 def finish_enrolment(db: Session, actor: Actor, user: User, code: str) -> list[str]:

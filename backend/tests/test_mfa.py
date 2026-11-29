@@ -14,6 +14,7 @@ def _enrol(client):
     assert setup.status_code == 200, setup.text
     secret = setup.json()["secret"]
     assert setup.json()["otpauth_uri"].startswith("otpauth://totp/PSMS:")
+    assert (setup.json().get("qr_svg") or "").startswith("data:image/svg+xml")
     assert client.post("/auth/mfa/enable", {"code": "000000"}).status_code == 401
     r = client.post("/auth/mfa/enable", {"code": _code(secret)})
     assert r.status_code == 200, r.text

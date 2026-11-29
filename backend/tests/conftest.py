@@ -15,6 +15,7 @@ os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("INITIAL_ADMIN_PASSWORD", "Admin-Test-Pass-2027")
 os.environ.setdefault("FILE_STORAGE_PATH", os.path.join(os.path.dirname(__file__), ".files"))
 os.environ.setdefault("LOGIN_RATE_PER_MINUTE", "1000")
+os.environ.setdefault("API_RATE_PER_MINUTE", "0")      # the general limit is tested on its own
 
 ADMIN_PW = os.environ["INITIAL_ADMIN_PASSWORD"]
 PW = "Correct-Horse-Battery-9"

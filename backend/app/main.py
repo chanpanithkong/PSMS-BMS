@@ -39,6 +39,19 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         rid = request.headers.get("x-request-id") or uuid.uuid4().hex[:16]
         request.state.request_id = rid[:64]
+        if request.url.path.startswith("/api/") and not request.url.path.startswith("/api/v1/health"):
+            from app.core import ratelimit
+            from app.core.deps import SESSION_COOKIE, client_ip
+            wait = ratelimit.hit(ratelimit.key_for(request.cookies.get(SESSION_COOKIE), client_ip(request)),
+                                 get_settings().api_rate_per_minute)
+            if wait:
+                from fastapi.responses import JSONResponse
+                return JSONResponse({"type": "https://psms.local/errors/rate-limited", "title": "Too many requests",
+                                     "status": 429, "code": "RATE_LIMITED",
+                                     "detail": f"Too many requests. Try again in {wait} seconds.",
+                                     "request_id": request.state.request_id},
+                                    status_code=429, media_type="application/problem+json",
+                                    headers={"Retry-After": str(wait), "X-Request-ID": request.state.request_id})
         start = time.perf_counter()
         response = await call_next(request)
         ms = round((time.perf_counter() - start) * 1000, 1)

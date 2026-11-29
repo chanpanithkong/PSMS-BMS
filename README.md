@@ -33,6 +33,16 @@ example values:
 docker compose exec backend python -m app.seed_demo
 ```
 
+To add about two months of illustrative trading history on top (customers, pawns, repayments, renewals, redemptions,
+cash sessions and expenses, all posted through the API with back-dated business dates), start a temporary test-mode
+API inside the container and point the generator at it, then restart the backend to remove it:
+
+```powershell
+docker compose exec -d -e APP_ENV=test -e API_RATE_PER_MINUTE=0 backend uvicorn app.main:app --host 127.0.0.1 --port 8001
+docker compose exec backend python -m app.seed_history --days 70 --base-url http://127.0.0.1:8001
+docker compose restart backend
+```
+
 ## Documentation
 
 | Document | Content |

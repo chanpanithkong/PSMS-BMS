@@ -101,17 +101,17 @@ function GlobalSearch() {
   const go = (r?: SearchResult) => { if (!r) return; setOpen(false); setQ(""); router.push(r.href); };
 
   return (
-    <div className="relative w-full max-w-md">
+    <div className="relative w-full max-w-md min-w-0">
       <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input ref={ref} value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => results.length && setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)} aria-label={tr("Global search")} placeholder={t("common.search")}
-        className={cn(CONTROL, "pr-16 pl-10 focus-visible:bg-card")} onKeyDown={(e) => {
+        className={cn(CONTROL, "pr-4 pl-10 focus-visible:bg-card xl:pr-16")} onKeyDown={(e) => {
           if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(a + 1, results.length - 1)); }
           if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
           if (e.key === "Enter") { e.preventDefault(); go(results[active]); }   // barcode scanners send Enter
           if (e.key === "Escape") setOpen(false);
         }} />
-      <kbd className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded-md border bg-muted/60 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground md:block">{tr("Ctrl K")}</kbd>
+      <kbd className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded-md border bg-muted/60 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground xl:block">{tr("Ctrl K")}</kbd>
       {open && results.length > 0 && (
         <ul role="listbox" className="absolute z-40 mt-1.5 max-h-96 w-full overflow-y-auto rounded-xl border bg-popover p-1.5 shadow-xl">
           {results.map((r, i) => (
@@ -226,13 +226,14 @@ function UserMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button aria-label={tr("Account menu")} className={cn(CONTROL, "flex cursor-pointer items-center gap-2.5 pr-3 pl-1 transition-colors hover:bg-accent/60 data-[state=open]:bg-accent/60")}>
+        <button className={cn(CONTROL, "flex shrink-0 cursor-pointer items-center gap-2.5 pl-1 transition-colors xl:pr-3 hover:bg-accent/60 data-[state=open]:bg-accent/60")}>
           <Avatar initials={initials} />
-          <span className="hidden max-w-44 min-w-0 text-left leading-tight md:block">
+          <span className="sr-only xl:hidden">{tr("Account menu")}: {me.display_name}</span>
+          <span className="hidden max-w-44 min-w-0 text-left leading-tight xl:block">
             <span className="block truncate text-sm font-semibold text-foreground">{me.display_name}</span>
             <span className="block truncate text-xs text-muted-foreground">{roles.join(", ")}</span>
           </span>
-          <ChevronDown className="hidden size-4 text-muted-foreground md:block" />
+          <ChevronDown className="hidden size-4 text-muted-foreground xl:block" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="bottom" align="end" sideOffset={8} className="w-80 overflow-hidden p-0">
@@ -310,7 +311,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               return (
                 <div key={s.key} className="mt-3 first:mt-1">
                   {collapsed ? <div className="mx-2 mb-1 h-px bg-sidebar-border first:hidden" /> :
-                    <button onClick={() => toggleSection(s.key)} className="flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-1 text-[11px] font-semibold tracking-wider text-muted-foreground/80 uppercase hover:text-foreground">
+                    <button onClick={() => toggleSection(s.key)} className="flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase hover:text-foreground">
                       {tr(s.label)}<ChevronRight className={cn("size-3 transition-transform", open && "rotate-90")} /></button>}
                   {open && <ul className="mt-0.5 space-y-0.5">{s.items.map((i) => {
                     const active = current?.href === i.href;
@@ -340,21 +341,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <header className="no-print sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-background/90 px-3 backdrop-blur lg:px-4">
               <Button variant="ghost" size="icon" className="size-8" onClick={toggle} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}><PanelLeft /></Button>
               <div className="mx-1 h-4 w-px bg-border" />
-              <nav aria-label={tr("Location")} className="hidden min-w-0 items-center gap-1.5 text-sm md:flex">
-                <span className="text-muted-foreground">{current?.section ? tr(current.section) : "PSMS"}</span>
-                <ChevronRight className="size-3.5 text-muted-foreground" />
+              <nav aria-label={tr("Location")} className="hidden max-w-56 min-w-0 shrink items-center gap-1.5 text-sm xl:flex">
+                <span className="hidden whitespace-nowrap text-muted-foreground 2xl:inline">{current?.section ? tr(current.section) : "PSMS"}</span>
+                <ChevronRight className="hidden size-3.5 shrink-0 text-muted-foreground 2xl:block" />
                 <span className="truncate font-medium">{tr(current?.label ?? "Dashboard")}</span>
               </nav>
-              <div className="flex flex-1 justify-center px-2"><GlobalSearch /></div>
-              <div className="flex items-center gap-2">
-                <span className={cn(CONTROL, "hidden items-center gap-1.5 px-3.5 text-xs font-medium whitespace-nowrap text-muted-foreground lg:flex")} title={t("common.businessDate")}>
+              <div className="hidden min-w-0 flex-1 justify-center px-2 lg:flex"><GlobalSearch /></div><div className="flex-1 lg:hidden" />
+              <div className="flex shrink-0 items-center gap-2">
+                <span className={cn(CONTROL, "hidden items-center gap-1.5 px-3.5 text-xs font-medium whitespace-nowrap text-muted-foreground xl:flex")} title={t("common.businessDate")}>
                   <CalendarDays className="size-3.5" />{me.business_date}</span>
                 <CashierChip />
                 <div className={cn(CONTROL, "flex items-center gap-0.5 px-1 [&_button]:rounded-full")}>
                 <TextSizeMenu />
                 <FullscreenButton />
                 <DropdownMenu>
-                  <DropdownMenuTrigger asChild><Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs font-semibold" aria-label={tr("Language")}><Languages />{lang === "km" ? "ខ្មែរ" : "EN"}</Button></DropdownMenuTrigger>
+                  <DropdownMenuTrigger asChild><Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs font-semibold"><Languages /><span className="sr-only">{tr("Language")}: </span>{lang === "km" ? "ខ្មែរ" : "EN"}</Button></DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     <DropdownMenuLabel>{tr("Interface language")}</DropdownMenuLabel>
                     <DropdownMenuItem onSelect={() => setLang("en")}>{tr("English")}{lang === "en" && <Check className="ml-auto" />}</DropdownMenuItem>

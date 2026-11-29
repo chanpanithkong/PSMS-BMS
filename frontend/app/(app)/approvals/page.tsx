@@ -3,7 +3,7 @@ import { t as tr } from "@/lib/i18n";
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Badge, NativeSelect, Tabs, TabsList, TabsTrigger } from "@/components/ui/primitives";
+import { Badge, FilterTabs, NativeSelect } from "@/components/ui/primitives";
 import { DataTable, Money, PageHeader, StatusBadge } from "@/components/common";
 
 interface Approval { required_approvals: number; approvals: unknown[]; id: string; request_number: string; request_type: string; entity_type: string; entity_id: string; action: string; amount: string | null; currency: string | null; reason: string;
@@ -30,7 +30,7 @@ function List() {
     <>
       <PageHeader title={tr("Approvals")} crumbs={[{ label: "Approvals" }]} description={tr("The approver must hold the permission and amount band and cannot be the requester or the creator of the underlying transaction (BR-AUT-002). Approved actions execute immediately.")} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Tabs value={view} onValueChange={setView}><TabsList><TabsTrigger value="actionable">{tr("Awaiting my decision")}</TabsTrigger><TabsTrigger value="mine">{tr("My requests")}</TabsTrigger><TabsTrigger value="all">{tr("History")}</TabsTrigger></TabsList></Tabs>
+        <FilterTabs label={tr("Show")} value={view} onChange={setView} options={[["actionable", tr("Awaiting my decision")], ["mine", tr("My requests")], ["all", tr("History")]]} />
         <NativeSelect className="w-56" value={type} onChange={(e) => setType(e.target.value)} aria-label={tr("Type")}><option value="">{tr("All types")}</option>{TYPES.map((t) => <option key={t} value={t}>{t.replace(/_/g, " ").toLowerCase()}</option>)}</NativeSelect>
       </div>
       <DataTable<Approval> path="/approval-requests" query={q} columns={cols} rowHref={(r) => `/approvals/${r.id}`} />

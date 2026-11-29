@@ -89,7 +89,29 @@ export function Alert({ tone = "info", title, children, className }: { tone?: "i
 /* ------------------------------------------------------------------ table */
 
 export function Table({ className, ...props }: React.ComponentProps<"table">) {
-  return <div className="relative w-full overflow-x-auto"><table className={cn("w-full caption-bottom text-sm", className)} {...props} /></div>;
+  // A table that scrolls sideways must be reachable by keyboard (WCAG 2.1.1); tables that fit get no extra tab stop.
+  const ref = React.useRef<HTMLDivElement>(null);
+  const [scrolls, setScrolls] = React.useState(false);
+  React.useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => setScrolls(el.scrollWidth > el.clientWidth + 1);
+    check();
+    const ro = new ResizeObserver(check); ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return <div ref={ref} tabIndex={scrolls ? 0 : undefined} role={scrolls ? "region" : undefined} aria-label={scrolls ? t("Scrollable table") : undefined}
+    className="relative w-full overflow-x-auto rounded-sm focus-visible:outline-2 focus-visible:outline-ring"><table className={cn("w-full caption-bottom text-sm", className)} {...props} /></div>;
+}
+
+/** Filter buttons that look like tabs but have no tab panels (pressed state instead of tab semantics). */
+export function FilterTabs<T extends string>({ value, onChange, options, label, className }: {
+  value: T; onChange: (v: T) => void; options: [T, React.ReactNode][]; label: string; className?: string;
+}) {
+  return <div role="group" aria-label={label} className={cn("inline-flex h-9 w-fit flex-wrap items-center rounded-lg bg-muted p-1 text-muted-foreground", className)}>
+    {options.map(([v, l]) => <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)}
+      className={cn("inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1 text-sm font-medium whitespace-nowrap transition-colors", value === v && "bg-card text-foreground shadow-xs")}>{l}</button>)}
+  </div>;
 }
 export const THead = (p: React.ComponentProps<"thead">) => <thead className="sticky top-0 z-[1] bg-muted/60 backdrop-blur [&_tr]:border-b" {...p} />;
 export const TBody = (p: React.ComponentProps<"tbody">) => <tbody className="[&_tr:last-child]:border-0" {...p} />;

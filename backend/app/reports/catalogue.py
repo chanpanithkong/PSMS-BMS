@@ -131,9 +131,11 @@ def rpt03(db, actor, f):
                                                                PawnContract.branch_id.in_(actor.branch_ids))).scalars()]
     num = {c.id: c.contract_number or c.draft_number for c in db.execute(select(PawnContract).where(PawnContract.id.in_(ids or [None]))).scalars()}
     ev = []
+    starts = dict(db.execute(select(ContractTerms.contract_id, ContractTerms.start_date).where(
+        ContractTerms.contract_id.in_(ids or [None]), ContractTerms.version_no == 1)).all())
     for c in db.execute(select(PawnContract).where(PawnContract.id.in_(ids or [None]))).scalars():
         if c.activated_at:
-            ev.append({"date": c.activated_at.date().isoformat(), "contract": num[c.id], "event": "Disbursement",
+            ev.append({"date": (starts.get(c.id) or c.activated_at.date()).isoformat(), "contract": num[c.id], "event": "Disbursement",
                        "currency": c.currency, "amount": str(c.requested_principal)})
     for p in db.execute(select(Payment).where(Payment.contract_id.in_(ids or [None]), Payment.payment_type != "ORIGINATION_DEDUCTION")).scalars():
         ev.append({"date": p.business_date.isoformat(), "contract": num[p.contract_id],
@@ -148,17 +150,19 @@ def rpt03(db, actor, f):
 
 def rpt04(db, actor, f):
     d0, d1 = _range(f, actor)
-    t0, t1 = _ts(d0, d1)
     users = _users(db)
     rows = []
-    q = select(PawnContract).where(PawnContract.branch_id.in_(actor.branch_ids), PawnContract.activated_at >= t0,
-                                   PawnContract.activated_at < t1)
+    # disbursement business date = start of the original term version (the clock time can fall after a cut-off)
+    q = select(PawnContract, ContractTerms.start_date).join(ContractTerms, and_(ContractTerms.contract_id == PawnContract.id,
+                                                                                ContractTerms.version_no == 1)).where(
+        PawnContract.branch_id.in_(actor.branch_ids), PawnContract.activated_at.is_not(None),
+        ContractTerms.start_date >= d0, ContractTerms.start_date <= d1)
     if f.get("method"):
         q = q.where(PawnContract.disbursement_method == f["method"])
     if f.get("cashier_id"):
         q = q.where(PawnContract.activated_by == f["cashier_id"])
-    for c in db.execute(q.order_by(PawnContract.activated_at)).scalars():
-        rows.append({"date": c.activated_at.date().isoformat(), "contract": c.contract_number, "currency": c.currency,
+    for c, bdate in db.execute(q.order_by(ContractTerms.start_date, PawnContract.activated_at)).all():
+        rows.append({"date": bdate.isoformat(), "contract": c.contract_number, "currency": c.currency,
                      "principal": str(c.requested_principal), "fees_deducted": str(c.requested_principal - c.net_disbursed),
                      "net_disbursed": str(c.net_disbursed), "method": c.disbursement_method, "cashier": users.get(c.activated_by)})
     return ["date", "contract", "currency", "principal", "fees_deducted", "net_disbursed", "method", "cashier"], rows, \

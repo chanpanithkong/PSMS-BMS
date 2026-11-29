@@ -49,6 +49,7 @@ docker compose -f compose.yaml -f compose.dev.yaml up --build
 * Keep `EXPOSE_DOCS=false`; the API and database ports are not published.
 * Schedule backups (docs/BACKUP_RESTORE.md) and test a restore.
 * Never run `app.seed_demo` on production (it refuses when `APP_ENV=production`).
+* `app.seed_history` (illustrative trading history) is for development only and also refuses to run in production.
 
 ## Linux server
 Same commands. To expose on the LAN behind a proxy on the same host, keep `127.0.0.1`; otherwise bind `0.0.0.0` only with a firewall.

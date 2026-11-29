@@ -177,15 +177,15 @@ Summary: Implemented: 154, Partial: 4, Not implemented: 1, Won't (SRS): 1 (of 16
 | NFR-SEC-005 | Not implemented | TLS terminates at an external reverse proxy (not shipped); see SECURITY.md |
 | NFR-SEC-006 | Partial | ID numbers encrypted (Fernet) with key outside DB; volume/backup encryption is an operations task |
 | NFR-SEC-007 | Implemented | Pydantic strict models (extra=forbid), decimal strings, float rejected; test_unknown_fields_rejected |
-| NFR-SEC-009 | Partial | Login rate limit per IP+user and per IP; general API 300/min limit not implemented |
+| NFR-SEC-009 | Implemented | Login rate limit per IP+user and per IP; general API limit `API_RATE_PER_MINUTE` (default 300/min) per signed-in session or per IP when signed out, 429 with Retry-After, health checks exempt (`test_rate_limit.py`) |
 | NFR-SEC-011 | Implemented | upload size limit, magic-byte type check, random storage keys, authorised download only |
 | NFR-SEC-013 | Implemented | docs disabled in production (EXPOSE_DOCS), security headers, non-root containers, API not published |
 | NFR-FIN-001/002 | Implemented | Decimal only; E1–E18 unit tests. Property-based comparison (TST-019) not written |
 | NFR-INT-003 | Implemented | immutability triggers on ledger, movements, audit, terms, documents |
 | NFR-INT-004 | Implemented | daily integrity check (allocations vs payments, negative balances, redeemed with balance, cached-field recomputation); `python -m app.integrity`; run after every backend test |
 | NFR-REL-001 | Implemented | documents generated via outbox jobs; failures retried, never roll back postings |
-| NFR-MNT-003 | Partial | engine fully unit-tested; coverage not measured |
+| NFR-MNT-003 | Implemented | `pytest --cov=app`: 75% of backend statements overall; calculation engine 86%, ledger 100%, idempotency 97%; lowest is PDF document generation (34%, WeasyPrint only in the container) — see TESTING.md |
 | NFR-PERF-* | Not verified | no load tests run |
 | NFR-BKP-001…006 | Partial | pg_dump + file archive scripts, restore drill verified into a scratch DB; WAL/PITR, encryption and off-site copy are operations tasks |
 | NFR-PRIV-004 | Not implemented | retention/anonymisation job pending OQ-18 |
-| NFR-ACC-002 | Partial | labelled controls (Field component), keyboard navigation; no axe scan run |
+| NFR-ACC-002 | Implemented | axe-core WCAG 2.1 A/AA scan of 26 screens across six roles plus sign-in: 0 violations after fixes (menu heading contrast, accessible names containing visible text, filter buttons instead of panel-less tabs, keyboard-reachable scrolling tables); labelled controls, keyboard navigation |

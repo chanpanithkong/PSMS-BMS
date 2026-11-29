@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { Button } from "@/components/ui/button";
-import { Badge, Card, Dialog, DialogContent, Input, Tabs, TabsList, TabsTrigger, Textarea } from "@/components/ui/primitives";
+import { Badge, Card, Dialog, DialogContent, FilterTabs, Input, Textarea } from "@/components/ui/primitives";
 import { ErrorState, Field, PageHeader, StatusBadge, useApi } from "@/components/common";
 
 interface S { key: string; classification: "POLICY" | "TECHNICAL"; label: string; description: string; srs: string; approver: string; unconfigured_behaviour: string;
@@ -37,7 +37,7 @@ export default function Policies() {
     <>
       <PageHeader title="Policies and thresholds" crumbs={[{ label: "Settings" }, { label: "Policies & thresholds" }]}
         description="Business policies are drafted by managers and activated only after a different user (business owner) approves. Unconfigured policies have no value and the dependent workflow is refused — nothing is assumed (CN-09)." />
-      <Tabs value={tab} onValueChange={setTab} className="mb-3"><TabsList><TabsTrigger value="POLICY">Business policy</TabsTrigger><TabsTrigger value="TECHNICAL">Technical</TabsTrigger></TabsList></Tabs>
+      <FilterTabs label="Settings group" className="mb-3" value={tab} onChange={setTab} options={[["POLICY", "Business policy"], ["TECHNICAL", "Technical"]]} />
       <div className="grid gap-3 lg:grid-cols-2">{data?.filter((s) => s.classification === tab).map((s) => (
         <Card key={s.key} className="p-4">
           <div className="flex items-start justify-between gap-2">

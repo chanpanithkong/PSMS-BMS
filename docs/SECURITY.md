@@ -6,6 +6,8 @@ No compliance with any standard is claimed (SRS CN-07). Reference: OWASP ASVS co
 * Username + password; Argon2id hashes; minimum 12 characters and a bundled deny-list; username may not appear in the password.
 * Temporary passwords (new users, admin reset) must be changed before any other API call (`PASSWORD_CHANGE_REQUIRED`).
 * Lockout after 5 consecutive failures for 15 minutes; rate limit of 10 attempts/min per IP+username and 60/min per IP.
+* General API rate limit: `API_RATE_PER_MINUTE` requests per minute (default 300) per signed-in session, or per client IP when signed out; over the limit the API answers 429 with `Retry-After`. In-process per API worker. 0 disables it.
+* Two-step sign-in setup shows a QR code (generated server-side with `segno`) as well as the typed key.
 * Server-side sessions: random 256-bit token in an HttpOnly, SameSite=Lax cookie (Secure when `SECURE_COOKIES=true`); only the SHA-256 is stored. Idle timeout 15 min, absolute 10 h. Logout, password change, deactivation and role/permission reduction revoke sessions. Users can end their own other sessions and administrators can end any session or sign a user out everywhere (Active sessions page, audited).
 * Two-step sign-in (FR-AUTH-010): TOTP secret encrypted with the field-encryption key; recovery codes stored as keyed hashes; `auth.mfa_required_roles` makes it mandatory per role. The password step alone never creates a session for an MFA user.
 * Design deviation from FR-AUTH-007 (access/refresh token rotation): opaque server-side sessions are used instead. Every request is checked against the session row, so revocation, idle timeout and permission changes take effect on the next request, and there is no bearer token that stays valid after revocation.
@@ -34,5 +36,5 @@ No compliance with any standard is claimed (SRS CN-07). Reference: OWASP ASVS co
 
 ## Operator responsibilities / open items
 TLS termination (reverse proxy), disk and backup encryption, off-site backups, dependency and image scanning in CI,
-a frontend Content-Security-Policy, per-user API rate limiting (NFR-SEC-009), retention/anonymisation (NFR-PRIV-004),
+a frontend Content-Security-Policy, retention/anonymisation (NFR-PRIV-004),
 and an independent penetration test (NFR-SEC-014) remain to be done.

@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     login_max_failures: int = 5             # FR-AUTH-008 proposed
     login_lockout_minutes: int = 15         # FR-AUTH-008 proposed
     login_rate_per_minute: int = 10         # NFR-SEC-009 proposed
+    api_rate_per_minute: int = 300          # NFR-SEC-009: per session (or IP when signed out); 0 disables
     password_min_length: int = 12           # FR-AUTH-009 proposed
 
     file_storage_path: str = "./var/files"
